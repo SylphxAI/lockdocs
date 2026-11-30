@@ -85,7 +85,7 @@ jobs:
           echo "path=$bundle" >> "$GITHUB_OUTPUT"
       - name: Store benchmark results
         if: github.event_name == 'workflow_dispatch' && steps.bench-results.outputs.path != ''
-        uses: SylphxAI/.github/.github/actions/run-store@724d4c9c87e736ced2068bc22eb57385adabd14d # main
+        uses: SylphxAI/.github/.github/actions/run-store@main # main
         with:
           mode: put
           name: bench

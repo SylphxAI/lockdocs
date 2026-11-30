@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: SylphxAI/.github/.github/actions/plain-language@f9176dad2e49c6b99d75f1506fafac84632fe870 # main
+      - uses: SylphxAI/.github/.github/actions/plain-language@main # main
 
   identifiers:
     name: Identifiers
@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Non-v7 ids on added lines (owner standards/identifiers.md)
-        uses: SylphxAI/.github/.github/actions/identifiers@e4a5ea41cbcc87cd93914f89f0d7c3981c868bf9 # main
+        uses: SylphxAI/.github/.github/actions/identifiers@main # main
 
   chat-senders:
     name: Chat senders
@@ -57,7 +57,7 @@ jobs:
           fetch-depth: 0
       # Fails a change that adds a direct chat-API host (Telegram, Slack,
       # Discord) outside Notify. The allow-list is owned by the action.
-      - uses: SylphxAI/.github/.github/actions/chat-senders@5cfd55a41435cca8e4b7caf6506faf04ca08d200 # main
+      - uses: SylphxAI/.github/.github/actions/chat-senders@main # main
         with:
           mode: fail
 
@@ -71,7 +71,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - uses: SylphxAI/.github/.github/actions/stack-conformance@badfd7af0ea30267ccd709c68df81e5b1e66d5bd # main
+      - uses: SylphxAI/.github/.github/actions/stack-conformance@main # main
         with:
           base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || (github.event_name == 'push' && github.event.before) || '' }}
           auth-surface: full
@@ -209,7 +209,7 @@ jobs:
           grep -q 'potion-retrieval-32M ready' /tmp/fetch.out
           $B tinymodel "turn a model into a dict" -C crates/lockdocs-core/tests/fixture | grep -q to_dict
       - name: Brand home (hashes and surface copies agree)
-        uses: SylphxAI/.github/.github/actions/brand@a6c81b4bcda66bf624f0a68e25e63b3c0ed043eb # main
+        uses: SylphxAI/.github/.github/actions/brand@main # main
 
   web-native:
     name: Web checks and native login
@@ -282,7 +282,7 @@ jobs:
           if $has_results; then echo "path=$bundle" >> "$GITHUB_OUTPUT"; fi
       - name: Store Chromium results
         if: always() && steps.chromium-results.outputs.path != ''
-        uses: SylphxAI/.github/.github/actions/run-store@724d4c9c87e736ced2068bc22eb57385adabd14d # main
+        uses: SylphxAI/.github/.github/actions/run-store@main # main
         with:
           mode: put
           name: lockdocs-preview-chromium
@@ -344,7 +344,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: SylphxAI/.github/.github/actions/needs-pass@b3b5ee92780e4979f2b23a09543e3064a91ec33b # main
+      - uses: SylphxAI/.github/.github/actions/needs-pass@main # main
         with:
           needs: ${{ toJSON(needs) }}
           # Only a proven Rust-only PR may omit Chromium and Docker. The

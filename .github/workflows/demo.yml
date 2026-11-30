@@ -64,7 +64,7 @@ jobs:
           echo "path=$bundle" >> "$GITHUB_OUTPUT"
       - name: Store the demo media
         if: github.event_name == 'workflow_dispatch'
-        uses: SylphxAI/.github/.github/actions/run-store@724d4c9c87e736ced2068bc22eb57385adabd14d # main
+        uses: SylphxAI/.github/.github/actions/run-store@main # main
         with:
           mode: put
           name: demo

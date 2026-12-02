@@ -49,6 +49,9 @@
   "overrides": {
     "vinxi": {
       "h3": "1.15.11"
+    },
+    "@mapbox/node-pre-gyp": {
+      "tar": "8.0.5"
     }
   }
 }

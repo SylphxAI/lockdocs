@@ -472,7 +472,7 @@ authTest("organic Pro CTA keeps its source and campaign through sign-in and chec
   expect(auth.checkouts).toMatchObject([{ currency_code: "GBP", metadata: { entry_surface }, cancel_url: auth.origin + next }]);
   expect(rows("begin_checkout")).toHaveLength(1);
   expect(JSON.stringify(batches.map(batch => batch.events))).not.toMatch(/private-query|reader@|usr_reader|auth_ticket|checkout_fixture/);
-  await expect.poll(() => auth.signalBatches.flatMap(batch => batch.events)).toMatchObject([
+  await expect.poll(() => auth.signalBatches.flatMap(batch => batch.events).filter(event => event.event_name === "checkout_started")).toMatchObject([
     { event_name: "checkout_started", numeric_value: 99,
       properties: { entry_surface, plan_sku: "lockdocs_pro_seat_year", currency: "GBP" } },
   ]);

@@ -553,6 +553,7 @@ authTest("Signal captures a permitted campaign before sign-in and submits it aft
   await expect.poll(() => auth.bindings.at(-1)).toEqual({
     checkout_session_id: "checkout_fixture",
     consent: { analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", meta_capi: "denied" },
+    gpc: true,
   });
   expect(auth.bindings).toHaveLength(2);
   expect(auth.rejections).toEqual([]);

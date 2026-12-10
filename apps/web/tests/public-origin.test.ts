@@ -3,9 +3,7 @@ import { test } from "node:test";
 import type { APIEvent } from "@solidjs/start/server";
 import { getCapabilities } from "../src/lib/auth";
 import { hasPublicOrigin } from "../src/lib/public-origin";
-import { GET as callback } from "../src/routes/api/auth/callback";
-import { GET as oauth } from "../src/routes/api/auth/[provider]";
-import { POST as email } from "../src/routes/api/auth/sign-in";
+import { GET as authGet, POST as authPost } from "../src/routes/api/auth/[...auth]";
 import { POST as checkout } from "../src/routes/api/billing/checkout";
 import { POST as portal } from "../src/routes/api/billing/portal";
 
@@ -104,10 +102,10 @@ test("proxied auth handlers use the configured public origin and preserve OAuth 
     redirect = new URL(url.searchParams.get("redirect_url")!);
     return new Response(null, { status, headers: { location: authorize } });
   });
-  const startOAuth = (input: HeadersInit = edge, selected = "github", navigate = true) => oauth({
+  const startOAuth = (input: HeadersInit = edge, selected = "github", navigate = true) => authGet({
     ...event(ingress, "/api/auth/" + selected + "?next=%2Fpricing", { headers: {
       ...input, ...(navigate ? { "sec-fetch-site": "same-origin", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" } : {}),
-    } }), params: { provider: selected },
+    } }), params: { auth: selected },
   });
 
   assert.equal((await getCapabilities(new Request(ingress + "/pricing", { headers: edge })))?.github, true);
@@ -117,10 +115,10 @@ test("proxied auth handlers use the configured public origin and preserve OAuth 
   assert.equal(start.headers.get("location"), authorize);
   assert.equal(redirect.origin + redirect.pathname, origin + "/api/auth/callback");
   const cookie = start.headers.get("set-cookie")!.split(";")[0];
-  const failed = await callback(event(ingress, redirect.pathname + redirect.search + "&auth_error=access_denied", { headers: { ...edge, cookie } }));
+  const failed = await authGet({ ...event(ingress, redirect.pathname + redirect.search + "&auth_error=access_denied", { headers: { ...edge, cookie } }), params: { auth: "callback" } });
   assert.equal(failed.status, 303);
   assert.equal(failed.headers.get("location"), "/sign-in?error=cancelled&next=%2Fpricing");
-  const missing = await callback(event(ingress, redirect.pathname + redirect.search, { headers: edge }));
+  const missing = await authGet({ ...event(ingress, redirect.pathname + redirect.search, { headers: edge }), params: { auth: "callback" } });
   assert.equal(missing.headers.get("location"), "/sign-in?error=signin&next=%2Fdashboard");
   assert.ok(!missing.headers.getSetCookie().some(value => value.startsWith("__Host-lockdocs-session=")));
 
@@ -132,12 +130,12 @@ test("proxied auth handlers use the configured public origin and preserve OAuth 
   }
   assert.equal(provider.mock.callCount(), beforeRefusals);
   assert.equal((await startOAuth(headers, "microsoft")).status, 404);
-  assert.equal((await callback(event(ingress, redirect.pathname + redirect.search, { headers: { ...conflict, cookie } }))).status, 403);
+  assert.equal((await authGet({ ...event(ingress, redirect.pathname + redirect.search, { headers: { ...conflict, cookie } }), params: { auth: "callback" } })).status, 403);
 
-  const submit = (input: HeadersInit) => event(ingress, "/api/auth/sign-in", { method: "POST", headers: input, body: "{}" });
-  assert.deepEqual(await (await email(submit({ ...headers, origin }))).json(), { error: "invalid_input" });
+  const submit = (input: HeadersInit) => ({ ...event(ingress, "/api/auth/sign-in", { method: "POST", headers: input, body: "{}" }), params: { auth: "sign-in" } });
+  assert.deepEqual(await (await authPost(submit({ ...headers, origin }))).json(), { error: "invalid_input" });
   for (const input of [headers, { ...headers, origin: "https://" + unexpected }, { ...conflict, origin }]) {
-    const denied = await email(submit(input));
+    const denied = await authPost(submit(input));
     assert.equal(denied.status, 403);
     assert.deepEqual(await denied.json(), { error: "invalid_origin" });
   }

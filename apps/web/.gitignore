@@ -1,5 +1,6 @@
 /node_modules/
-/.vinxi/
+/.nitro/
+/.vite/
 /.output/
 /.solid/
 /*.tsbuildinfo

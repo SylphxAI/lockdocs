@@ -4,7 +4,8 @@
 !apps/web/**
 apps/web/node_modules
 apps/web/.output
-apps/web/.vinxi
+apps/web/.nitro
+apps/web/.vite
 apps/web/.solid
 apps/web/.env*
 apps/web/playwright-report

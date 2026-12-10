@@ -361,15 +361,15 @@ for (const [mode, zh, currency, surface] of [
     }
     const explicit = mode === "analytics only" || mode === "accept all";
     if (explicit || mode === "regional default") await expect.poll(() => rows("pricing_view").map(row => row.properties.entry_surface)).toEqual([surface]);
+    const { gclid, gbraid, wbraid } = clicks;
     if (mode === "accept all") expect(rows("pricing_view")[0].properties).toEqual({
-      path: pricingPath, entry_surface: surface, ...campaign, ...clicks,
+      path: pricingPath, entry_surface: surface, ...campaign, gclid, gbraid, wbraid,
     });
     expect(rows("pricing_buy_clicked")).toEqual([]);
 
     const buy = page.getByRole("link", { name: zh ? /^購買 Lockdocs Pro/ : /^Get Lockdocs Pro/ });
     const destination = new URL((await buy.getAttribute("href"))!, page.url());
     expect(destination.pathname).toBe("/sign-in");
-    const { gclid, gbraid, wbraid } = clicks;
     expect(Object.fromEntries(destination.searchParams)).toEqual(mode === "reject" || mode === "GPC"
       ? { next } : { next, ...campaign, gclid, gbraid, wbraid });
     if (explicit) {
@@ -435,7 +435,8 @@ authTest("organic Pro CTA keeps its source and campaign through sign-in and chec
   await expect(settings(page)).toBeVisible();
   expect(batches).toEqual([]);
   await settings(page).getByRole("button", { name: "Allow analytics & ads", exact: true }).click();
-  await expect.poll(() => rows("page_view").map(row => row.properties)).toEqual([{ path: source, ...campaign, ...clicks }]);
+  const { gclid, gbraid, wbraid } = clicks;
+  await expect.poll(() => rows("page_view").map(row => row.properties)).toEqual([{ path: source, ...campaign, gclid, gbraid, wbraid }]);
   await page.locator(".editorial-hero").getByRole("link", { name: "See Lockdocs Pro" }).click();
   await page.getByRole("link", { name: "GBP", exact: true }).click();
   await expect(page).toHaveURL(url => url.pathname === "/pricing" && url.searchParams.get("entry_surface") === entry_surface);
@@ -445,7 +446,6 @@ authTest("organic Pro CTA keeps its source and campaign through sign-in and chec
     url.searchParams.get("utm_campaign") === campaign.utm_campaign);
   await page.getByRole("link", { name: "Continue with Google" }).click();
   await expect(page).toHaveURL(auth.origin + next);
-  const { gclid, gbraid, wbraid } = clicks;
   const carried = { ...campaign, gclid, gbraid, wbraid };
   await expect.poll(() => rows("sign_up").map(row => row.properties)).toEqual([
     { ...carried, method: "google", entry_surface: "pricing" },

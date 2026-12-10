@@ -221,18 +221,19 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '22.23.5'
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.4.0'
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo build --locked -p lockdocs
       - name: Check the web app and native login
         working-directory: apps/web
         run: |
-          npm ci --no-audit --no-fund
-          npm run typecheck
-          npm run lint
-          LOCKDOCS_TEST_BINARY="$GITHUB_WORKSPACE/target/debug/lockdocs" npm test
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun run lint
+          LOCKDOCS_TEST_BINARY="$GITHUB_WORKSPACE/target/debug/lockdocs" bun run test
 
   web-preview:
     name: SolidStart preview
@@ -248,20 +249,21 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '22.23.5'
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.4.0'
       - name: Cache Playwright Chromium
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/web/package-lock.json') }}
+          key: playwright-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/web/bun.lock') }}
       - name: Verify the production server in Chromium
         working-directory: apps/web
         run: |
-          npm ci --no-audit --no-fund
-          npm run build
-          npx --no-install playwright install --with-deps --only-shell chromium
-          npm run test:browser
+          bun install --frozen-lockfile
+          bun run build
+          bunx --no-install playwright install --with-deps --only-shell chromium
+          bun run test:browser
       # Keep local test results on PRs; publish diagnostics only on main pushes.
       - name: Gather Chromium results
         id: chromium-results

@@ -21,10 +21,15 @@ const ga = "_ga=GA1.1.123456789.1788573000";
 const gs1 = "_ga_7FKD0Q6R5H=GS1.1.1788573100.2.1.1788573200.0.0.0";
 const gs2 = "_ga_7FKD0Q6R5H=GS2.1.g1%24t1788573200%24s1788573100%24o2";
 const choice = (value: string) => signalChoiceCookie + "=" + value;
-const touch = { gclid: "Click.1-x", gbraid: "Braid_2", wbraid: "Braid_3", utm_source: "release notes", arbitrary: "private" };
+const touchNow = Date.now();
+const touch = {
+  gclid: "Click.1-x", gbraid: "Braid_2", wbraid: "Braid_3", utm_source: "release notes", arbitrary: "private",
+  capturedAt: touchNow, firstSeenAt: { gclid: touchNow, gbraid: touchNow, wbraid: touchNow },
+};
 const ads = ["_fbc=fb.1.1788573200000.FB-click", "_fbp=fb.1.1788573200000.789123"];
 const allGranted = { analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" };
 const allDenied = { analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" };
+const allDeniedWithMeta = { ...allDenied, meta_capi: "denied" };
 const canonical = "https://lockdocs.sylphx.com/pricing";
 
 function fixture(t: TestContext) {
@@ -40,19 +45,20 @@ function fixture(t: TestContext) {
   let events = (_: RequestInit): Promise<Response> => Promise.resolve(Response.json({
     binding_id: "binding_fixture", checkout_session_id: id, processor_session_id: null, expires_at: "2026-11-24T00:00:00Z",
   }, { status: 201 }));
-  t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
-    if (url.href === identity + "/v1/client/session") return Response.json({
+  t.mock.method(globalThis, "fetch", async (url: string | URL, init: RequestInit) => {
+    const href = typeof url === "string" ? url : url.href;
+    if (href === identity + "/v1/client/session") return Response.json({
       session: { id: "fixture-session", instance_id: config.SYLPHX_AUTH_ORGANIZATION_ID, expires_at: Math.floor(Date.now() / 1000) + 300 },
       user: { id: "usr_checkout_fixture" },
     });
-    if (url.href === api + "/v1/" + parent + "/checkout_sessions") {
+    if (href === api + "/v1/" + parent + "/checkout_sessions") {
       const body = JSON.parse(String(init.body));
       assert.equal(body.success_url, app + "/dashboard?billing=return&session_id={CHECKOUT_SESSION_ID}");
       checkoutMetadata.push(body.metadata);
       cancelUrls.push(body.cancel_url);
       return Response.json(billing);
     }
-    calls.push({ url: url.href, init });
+    calls.push({ url: href, init });
     return events(init);
   });
   async function start({ cookies = [], gpc, region, attribution, blocked, body = new URLSearchParams({ currency: "GBP", entry_surface: "pricing" }) }: {
@@ -91,7 +97,8 @@ test("Money receives only a single allowlisted checkout surface", async t => {
     assert.deepEqual(checkoutMetadata, []);
   }
   assert.deepEqual(calls.map(({ init }) => JSON.parse(String(init.body))), [
-    { checkout_session_id: id, consent: allDenied }, { checkout_session_id: id, consent: allDenied },
+    { checkout_session_id: id, consent: allDeniedWithMeta, gpc: true },
+    { checkout_session_id: id, consent: allDeniedWithMeta, gpc: true },
   ]);
 });
 
@@ -108,7 +115,8 @@ for (const region of ["US", "CA", "AU"]) {
     assert.deepEqual(Object.fromEntries(new Headers(init.headers)), { "content-type": "application/json", "x-sylphx-key": key });
     assert.deepEqual(JSON.parse(String(init.body)), {
       checkout_session_id: id, consent: allGranted, ga_client_id: "123456789.1788573000", ga_session_id: "1788573100",
-      gclid: "Click.1-x", gbraid: "Braid_2", wbraid: "Braid_3", fbc: "fb.1.1788573200000.FB-click", fbp: "fb.1.1788573200000.789123",
+      gclid: "Click.1-x", gclid_first_seen_at: touchNow, gbraid: "Braid_2", gbraid_first_seen_at: touchNow,
+      wbraid: "Braid_3", wbraid_first_seen_at: touchNow,
       page_location: canonical + "?utm_source=release+notes",
     });
   });
@@ -130,7 +138,14 @@ for (const [name, privacy] of [
     const body = new URLSearchParams({ currency: "GBP", checkout_consent: "all" });
     assert.equal((await start({ ...privacy, body, cookies: [...("cookies" in privacy ? privacy.cookies : []), ga, gs1, ...ads], attribution: touch })).headers.get("location"), location);
     assert.equal(calls.length, 1);
-    assert.deepEqual(JSON.parse(String(calls[0].init.body)), { checkout_session_id: id, consent: allDenied });
+    const hasGpc = Boolean(("gpc" in privacy && privacy.gpc) || ("blocked" in privacy && privacy.blocked));
+    const hasDeniedChoice = "cookies" in privacy && privacy.cookies.some(value => value.endsWith("=denied") || value.endsWith("=invalid"));
+    const expectedConsent = hasGpc || hasDeniedChoice ? allDeniedWithMeta : allDenied;
+    assert.deepEqual(JSON.parse(String(calls[0].init.body)), {
+      checkout_session_id: id,
+      consent: expectedConsent,
+      ...(hasGpc ? { gpc: true } : {}),
+    });
   });
 }
 
@@ -148,7 +163,7 @@ test("explicit grants work in strict regions; analytics-only never includes ad i
   });
   assert.deepEqual(full.consent, allGranted);
   assert.equal(full.gclid, touch.gclid);
-  assert.equal(full.fbc, "fb.1.1788573200000.FB-click");
+  assert.equal(full.fbc, undefined);
 });
 
 test("omits invalid or duplicate identifiers and never uses URL, referrer or other GA cookies as fallback", async t => {

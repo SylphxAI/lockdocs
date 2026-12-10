@@ -1,45 +1,54 @@
-version = "1"
+# Portable serverless deployment blueprint (schema v2).
+version = "2"
 
-[project]
-name = "Lockdocs"
-default_env = "production"
+[ci]
+merge = "direct"
 
-[build]
-strategy = "dockerfile"
-dockerfile = "Dockerfile.web"
-context = "."
-
-[environments.production.env.LOCKDOCS_APP_ORIGIN]
-value = "https://lockdocs.sylphx.com"
-
-[environments.production.env.LOCKDOCS_TENANT_AUTH_ORIGIN]
-value = "https://auth.lockdocs.sylphx.com"
-
-[environments.production.env.LOCKDOCS_GA4_MEASUREMENT_ID]
-value = "G-7FKD0Q6R5H"
-
-[environments.production.env.SYLPHX_MONEY_URL]
-value = "https://api.sylphx.com"
-
-[environments.production.env.SYLPHX_MONEY_PARENT]
-value = "orgs/org_fs01afbdccgn8xdk1ghj5y47w0vtph/projects/prj_fs01t5s6w8gc2pj6jzh9xdaw89qs89/envs/env_fs01k5qrkmbj8rvdks13t3d10br3vg"
-
-[environments.production.env.LOCKDOCS_CCR_TERMS_VERSION]
-value = "lockdocs-pro-ccr-2026-11-21"
-
-[environments.production.env.LOCKDOCS_CCR_TERMS_TEXT]
-value = "I request immediate access to Lockdocs Pro (provided by Sylphx Limited, England & Wales company no. 16438428, 128 City Road, London EC1V 2NX) and agree to the Lockdocs Terms of Service (https://lockdocs.sylphx.com/legal/terms). Lockdocs Pro is billed annually in advance at the tax-inclusive total shown at checkout and renews annually unless cancelled before renewal in Account billing settings. UK and EU consumers have a 14-day right to cancel a new subscription by emailing hi@sylphx.com; because I am requesting immediate access, a proportionate amount may be retained for service already provided up to cancellation, and statutory rights are unaffected."
+[env]
+LOCKDOCS_APP_ORIGIN = { value = "https://lockdocs.sylphx.com" }
+LOCKDOCS_TENANT_AUTH_ORIGIN = { value = "https://auth.lockdocs.sylphx.com" }
+LOCKDOCS_GA4_MEASUREMENT_ID = { value = "G-7FKD0Q6R5H" }
+SYLPHX_API_URL = { value = "https://api.sylphx.com" }
+SYLPHX_MONEY_URL = { value = "https://api.sylphx.com" }
+SYLPHX_MONEY_PARENT = { from_secret = "SYLPHX_MONEY_PARENT" }
+SYLPHX_MONEY_API_KEY = { from_secret = "SYLPHX_MONEY_API_KEY" }
+SYLPHX_PUBLISHABLE_KEY = { from_secret = "SYLPHX_PUBLISHABLE_KEY" }
+SYLPHX_AUTH_URL = { from_secret = "SYLPHX_AUTH_URL" }
+SYLPHX_AUTH_SECRET_KEY = { from_secret = "SYLPHX_AUTH_SECRET_KEY" }
+SYLPHX_AUTH_ORGANIZATION_ID = { from_secret = "SYLPHX_AUTH_ORGANIZATION_ID" }
+LOCKDOCS_CCR_TERMS_VERSION = { value = "lockdocs-pro-ccr-2026-11-21" }
+LOCKDOCS_CCR_TERMS_TEXT = { value = "I request immediate access to Lockdocs Pro (provided by Sylphx Limited, England & Wales company no. 16438428, 128 City Road, London EC1V 2NX) and agree to the Lockdocs Terms of Service (https://lockdocs.sylphx.com/legal/terms). Lockdocs Pro is billed annually in advance at the tax-inclusive total shown at checkout and renews annually unless cancelled before renewal in Account billing settings. UK and EU consumers have a 14-day right to cancel a new subscription by emailing hi@sylphx.com; because I am requesting immediate access, a proportionate amount may be retained for service already provided up to cancellation, and statutory rights are unaffected." }
 
 [[services]]
 name = "web"
-type = "web"
+public_networking = true
 port = 3000
+instance_type = "micro"
+min_instances = 0
+termination_grace_seconds = 30
+env_isolation = "strict"
 watch_paths = ["apps/web/**", "docs/**", "config/money-catalogue.json", "Dockerfile.web", ".dockerignore", "sylphx.toml"]
+env = [
+  "LOCKDOCS_APP_ORIGIN",
+  "LOCKDOCS_TENANT_AUTH_ORIGIN",
+  "LOCKDOCS_GA4_MEASUREMENT_ID",
+  "SYLPHX_API_URL",
+  "SYLPHX_MONEY_URL",
+  "SYLPHX_MONEY_PARENT",
+  "SYLPHX_MONEY_API_KEY",
+  "SYLPHX_PUBLISHABLE_KEY",
+  "SYLPHX_AUTH_URL",
+  "SYLPHX_AUTH_SECRET_KEY",
+  "SYLPHX_AUTH_ORGANIZATION_ID",
+  "LOCKDOCS_CCR_TERMS_VERSION",
+  "LOCKDOCS_CCR_TERMS_TEXT",
+]
+
+[services.build]
+dockerfile = "Dockerfile.web"
+context = "."
 
 [services.health]
 mode = "http"
 path = "/api/health"
-
-[[domains]]
-hostname = "lockdocs.sylphx.com"
-service = "web"
+liveness_path = "/api/health"

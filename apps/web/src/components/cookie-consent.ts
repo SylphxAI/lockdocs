@@ -16,7 +16,7 @@ import { createCookieGoogleAnalytics, type Ads } from "./cookie-google-analytics
 // Signal merges attribution before caller properties. Undefined values suppress
 // those keys in the serialized event without changing campaign capture or links.
 const omitSignalAttribution: Record<Exclude<keyof SignalAttribution, "capturedAt">, undefined> = {
-  gclid: undefined, gbraid: undefined, wbraid: undefined, fbclid: undefined,
+  gclid: undefined, gbraid: undefined, wbraid: undefined, fbclid: undefined, firstSeenAt: undefined,
   utm_id: undefined, utm_source: undefined, utm_medium: undefined, utm_campaign: undefined,
   utm_term: undefined, utm_content: undefined, utm_source_platform: undefined,
   utm_creative_format: undefined, utm_marketing_tactic: undefined,

@@ -519,7 +519,11 @@ authTest("Signal captures a permitted campaign before sign-in and submits it aft
   await install(page, "US");
   await page.goto(auth.origin + "/pricing?gclid=fixture-click&utm_source=docs&private=hidden&gbraid=bad%2Fid");
   const touch = () => page.evaluate(() => JSON.parse(localStorage.getItem("lockdocs.signal.v1.touch") ?? "null")?.touch);
-  await expect.poll(touch).toEqual({ gclid: "fixture-click", utm_source: "docs" });
+  await expect.poll(touch).toEqual({
+    gclid: "fixture-click",
+    utm_source: "docs",
+    firstSeenAt: { gclid: expect.any(Number) },
+  });
   await page.getByRole("link", { name: /Get Lockdocs Pro/ }).click();
   await expect(page).toHaveURL(/\/sign-in\?next=%2Fpricing/);
   await page.getByRole("link", { name: "Continue with Google" }).click();
@@ -530,11 +534,16 @@ authTest("Signal captures a permitted campaign before sign-in and submits it aft
   await page.getByRole("button", { name: "Continue to secure checkout" }).click();
   const data = new URLSearchParams((await submit).postData() ?? "");
   expect(data.has("signal_blocked")).toBe(false);
-  expect(JSON.parse(data.get("signal_touch") ?? "null")).toEqual({ gclid: "fixture-click", utm_source: "docs" });
+  expect(JSON.parse(data.get("signal_touch") ?? "null")).toEqual({
+    gclid: "fixture-click",
+    utm_source: "docs",
+    firstSeenAt: { gclid: expect.any(Number) },
+  });
   await expect.poll(() => auth.bindings).toEqual([{
     checkout_session_id: "checkout_fixture",
     consent: { analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" },
-    gclid: "fixture-click", page_location: "https://lockdocs.sylphx.com/pricing?utm_source=docs",
+    gclid: "fixture-click", gclid_first_seen_at: expect.any(Number),
+    page_location: "https://lockdocs.sylphx.com/pricing?utm_source=docs",
   }]);
   await expect(page).toHaveURL("https://checkout.stripe.com/fixture");
   await page.goBack();
@@ -543,7 +552,8 @@ authTest("Signal captures a permitted campaign before sign-in and submits it aft
   await page.getByRole("button", { name: "Continue to secure checkout" }).click();
   await expect.poll(() => auth.bindings.at(-1)).toEqual({
     checkout_session_id: "checkout_fixture",
-    consent: { analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" },
+    consent: { analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", meta_capi: "denied" },
+    gpc: true,
   });
   expect(auth.bindings).toHaveLength(2);
   expect(auth.rejections).toEqual([]);

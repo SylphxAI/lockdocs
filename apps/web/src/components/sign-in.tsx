@@ -25,7 +25,7 @@ function GitHubMark() {
 /** Server-rendered from `initial`, so the form keeps its place when the page hydrates. */
 export function SignIn(props: { next: string; initial: Options | null }) {
   const { locale, text } = useSiteLanguage();
-  const messages = () => locale() === "en" ? signInMessages.en : signInMessages["zh-Hant-TW"];
+  const messages = () => locale() === "en" ? signInMessages.en : signInMessages["zh-Hant"];
   const errors = {
     options: () => text("Couldn’t load sign-in options. Try again.", "無法載入登入選項，請重試。"),
     passkey: () => text("Passkey sign-in didn’t finish. Try again or choose another method.", "未能使用通行金鑰登入，請重試或改用其他方式。"),

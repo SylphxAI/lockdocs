@@ -61,7 +61,14 @@ for (const consentAt of ["pricing", "sign-in"]) {
     await dock(page).getByRole("button", { name: "Allow analytics & ads" }).click();
     await expect.poll(() => tagRequests.length).toBe(1);
     const saved = await page.evaluate(() => localStorage.getItem("lockdocs.signal.v1.touch"));
-    expect(JSON.parse(saved!).touch).toEqual(touch);
+    expect(JSON.parse(saved!).touch).toEqual({
+      ...touch,
+      firstSeenAt: {
+        gclid: expect.any(Number),
+        gbraid: expect.any(Number),
+        wbraid: expect.any(Number),
+      },
+    });
     const tagDocument = page.frameLocator('iframe[title="Analytics"]').locator("html");
     expect(await tagDocument.evaluate(() => location.search)).toBe("");
   });

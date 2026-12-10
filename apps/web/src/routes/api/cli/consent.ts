@@ -14,7 +14,7 @@ export async function POST({ request }: APIEvent) {
   if (request.headers.get("content-type")?.split(";", 1)[0] !== "application/x-www-form-urlencoded") {
     return privateJson({ error: "invalid_consent" }, 400);
   }
-  let consent;
+  let consent: ReturnType<typeof readConsent>;
   try {
     const form = await request.formData();
     if ([...form].length !== 3) return privateJson({ error: "invalid_consent" }, 400);

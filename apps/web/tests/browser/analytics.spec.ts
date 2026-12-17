@@ -515,6 +515,9 @@ authTest("Signal captures a permitted campaign before sign-in and submits it aft
   await install(page, "US");
   await page.goto(auth.origin + "/pricing?gclid=fixture-click&utm_source=docs&private=hidden&gbraid=bad%2Fid");
   const touch = () => page.evaluate(() => JSON.parse(localStorage.getItem("lockdocs.signal.v1.touch") ?? "null")?.touch);
+  await expect(settings(page)).toBeVisible();
+  expect(await touch()).toBeUndefined();
+  await settings(page).getByRole("button", { name: "Allow analytics & ads" }).click();
   await expect.poll(touch).toEqual({
     gclid: "fixture-click",
     utm_source: "docs",

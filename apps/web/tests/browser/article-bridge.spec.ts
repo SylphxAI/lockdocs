@@ -4,9 +4,8 @@ import { settings } from "./analytics-fixture";
 const campaign = {
   utm_id: "docs-id", utm_source: "newsletter", utm_medium: "email", utm_campaign: "Docs + Pro", utm_term: "lockfile",
   utm_content: "footer CTA", utm_source_platform: "web", utm_creative_format: "text", utm_marketing_tactic: "acquisition",
-  gclid: "sample-click",
 };
-const search = new URLSearchParams({ ...campaign, token: "private-sentinel" });
+const search = new URLSearchParams({ ...campaign, gclid: "sample-click", token: "private-sentinel" });
 const bridgeTitle = "Try it with a lockfile";
 const articlePaths = [
   "/guide", "/guide/setup", "/guide/ecosystems", "/guide/fetch", "/guide/how-it-works",

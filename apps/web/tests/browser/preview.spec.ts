@@ -50,7 +50,18 @@ test("legacy guide links permanently redirect only with safe campaign parameters
     expect(bare.headers().location).toBe("/guide");
     const alias = await request.get(path + "/?utm_source=release+notes&utm_medium=email&ref=oct&ref=dec&gclid=test-id&next=//example.org&url=https://example.org&utm_term=%0D%0Ax&token=secret", { maxRedirects: 0 });
     expect(alias.status()).toBe(301);
-    expect(alias.headers().location).toBe("/guide?gclid=test-id&utm_source=release+notes&utm_medium=email");
+    expect(alias.headers().location).toBe("/guide?utm_source=release+notes&utm_medium=email");
+    const granted = { Cookie: "__Host-lockdocs-signal-choice=granted" };
+    for (const [headers, expected] of [
+      [granted, "/guide?gclid=test-id&utm_source=docs"],
+      [{ Cookie: "__Host-lockdocs-signal-choice=analytics_only" }, "/guide?utm_source=docs"],
+      [{ Cookie: "__Host-lockdocs-signal-choice=denied" }, "/guide"],
+      [{ ...granted, "Sec-GPC": "1" }, "/guide"],
+    ] as const) {
+      const redirect = await request.get(path + "?utm_source=docs&gclid=test-id", { headers, maxRedirects: 0 });
+      expect(redirect.headers().location).toBe(expected);
+      expect(redirect.headers()["cache-control"]).toBe("private, no-store");
+    }
     expect((await request.get(path)).status()).toBe(200);
     expect((await request.post(path, { maxRedirects: 0 })).status()).not.toBe(301);
   }

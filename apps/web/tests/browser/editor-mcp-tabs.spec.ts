@@ -49,8 +49,8 @@ test("copies both editor setups and opens the Zod upgrade report with attributio
   });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 
-  const campaign = "gclid=guide-test&utm_source=newsletter&utm_campaign=Zod+%2B+MCP";
-  const response = await page.goto(path + "?" + campaign + "&token=not-a-campaign-param");
+  const campaign = "utm_source=newsletter&utm_campaign=Zod+%2B+MCP";
+  const response = await page.goto(path + "?gclid=guide-test&" + campaign + "&token=not-a-campaign-param");
   expect(response?.status()).toBe(200);
   const policy = response?.headers()["content-security-policy"] ?? "";
   expect(policy).toMatch(/(?:^|; )style-src [^;]*'nonce-[^']+'/);

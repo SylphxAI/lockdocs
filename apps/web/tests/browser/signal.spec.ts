@@ -107,9 +107,7 @@ for (const [path, entry_surface] of [
     const card = page.getByRole("region", { name: zh ? "用 lockfile 試試看" : "Try it with a lockfile" });
     await card.getByRole("link", { name: zh ? /查看 Lockdocs Pro/ : /See Lockdocs Pro/ }).click();
     await expect(page).toHaveURL(url => url.pathname === (zh ? "/zh-TW/pricing" : "/pricing"));
-    expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ ...campaign,
-      gclid: clicks.gclid, gbraid: clicks.gbraid, wbraid: clicks.wbraid, entry_surface,
-    });
+    expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ ...campaign, entry_surface });
     await expect.poll(() => rows("pro_cta_clicked").map(row => row.properties)).toEqual([{ ...campaign, entry_surface }]);
   });
 }
@@ -136,7 +134,7 @@ for (const [path, zh] of [["/benchmarks", false], ["/compare", false], ["/zh-TW/
     const examples = bridge.getByRole("navigation", { name: zh ? "升級範例" : "Upgrade examples" });
     const links = examples.getByRole("link");
     await expect(links).toHaveText(["Next.js", "Pydantic", "Zod", "React"]);
-    const carried = new URLSearchParams({ gclid: clicks.gclid, gbraid: clicks.gbraid, wbraid: clicks.wbraid, ...campaign });
+    const carried = new URLSearchParams(campaign);
     const playground = zh ? "/zh-TW/playground" : "/playground";
     const destination = (example: string) => playground + "?example=" + example + "&" + carried + "#upgrade";
     for (const [index, example] of ["next", "pydantic", "zod", "react"].entries()) {
@@ -227,7 +225,7 @@ for (const [path, heading, entry_surface] of [
       await expect(link).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
-      const expectedQuery = { entry_surface };
+      const expectedQuery = gpc ? { entry_surface } : { ...campaign, entry_surface };
       const href = new URL((await link.getAttribute("href"))!, page.url());
       expect(href.pathname).toBe("/pricing");
       expect(Object.fromEntries(href.searchParams)).toEqual(expectedQuery);
@@ -293,7 +291,7 @@ for (const [path, heading, panelName, grant, labels, reportPath] of [
           await expect(panel.getByRole("button", { name: grant, exact: true })).toBeDisabled();
           await page.keyboard.press("Escape");
         }
-        const landed = {};
+        const landed = gpc ? {} : campaign;
         const link = proof.getByRole("link", { name: labels[i], exact: true });
         await link.click();
         await expect(page).toHaveURL(url => url.pathname === pathname && url.hash === hash);
@@ -367,7 +365,7 @@ for (const [mode, zh, currency, surface] of [
     const destination = new URL((await buy.getAttribute("href"))!, page.url());
     expect(destination.pathname).toBe("/sign-in");
     expect(Object.fromEntries(destination.searchParams)).toEqual(mode === "reject" || mode === "GPC"
-      ? { next } : { next, ...campaign, gclid, gbraid, wbraid });
+      ? { next } : mode === "accept all" ? { next, ...campaign, gclid, gbraid, wbraid } : { next, ...campaign });
     if (explicit) {
       // A programmatic click and a native new-tab gesture are not direct
       // buy activations in this tab. Preserve the anchor and its modifier behavior.

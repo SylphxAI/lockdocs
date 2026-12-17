@@ -1,14 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const touch = {
-  gclid: "sample-gclid", gbraid: "sample-gbraid", wbraid: "sample-wbraid",
   utm_id: "1234567890", utm_source: "google", utm_medium: "cpc", utm_campaign: "Docs & MCP", utm_term: "lockfile", utm_content: "upgrade report",
 };
-const campaign = new URLSearchParams({ ...touch, token: "private-sentinel" });
+const campaign = new URLSearchParams({ ...touch, gclid: "sample-gclid", gbraid: "sample-gbraid", wbraid: "sample-wbraid", token: "private-sentinel" });
 const dock = (page: Page) => page.getByRole("region", { name: "Cookie settings" });
 
 for (const consentAt of ["pricing", "sign-in"]) {
-  test("preserves all campaign fields without pre-choice storage, then captures them at " + consentAt, async ({ page }) => {
+  test("carries only UTMs without pre-choice storage, then captures them at " + consentAt, async ({ page }) => {
     await page.setExtraHTTPHeaders({ "CF-IPCountry": "DE" });
     const writes: string[] = [];
     await page.exposeFunction("recordStorageWrite", (kind: string) => writes.push(kind));
@@ -61,14 +60,7 @@ for (const consentAt of ["pricing", "sign-in"]) {
     await dock(page).getByRole("button", { name: "Allow analytics & ads" }).click();
     await expect.poll(() => tagRequests.length).toBe(1);
     const saved = await page.evaluate(() => localStorage.getItem("lockdocs.signal.v1.touch"));
-    expect(JSON.parse(saved!).touch).toEqual({
-      ...touch,
-      firstSeenAt: {
-        gclid: expect.any(Number),
-        gbraid: expect.any(Number),
-        wbraid: expect.any(Number),
-      },
-    });
+    expect(JSON.parse(saved!).touch).toEqual(touch);
     const tagDocument = page.frameLocator('iframe[title="Analytics"]').locator("html");
     expect(await tagDocument.evaluate(() => location.search)).toBe("");
   });

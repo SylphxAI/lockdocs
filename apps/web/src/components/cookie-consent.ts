@@ -43,10 +43,13 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
     ? signalRequestGpc(requestHeaders)
     : document.documentElement.dataset.campaignGpc === "1";
   let serverGpc = documentGpc;
-  const [campaignDenied, setCampaignDenied] = createSignal(readSignalChoice(
+  const [campaignChoice, setCampaignChoice] = createSignal(readSignalChoice(
     import.meta.env.SSR ? requestHeaders?.get("cookie") ?? "" : document.cookie,
-  ) !== "granted");
-  const campaignBlocked = () => documentGpc || protectedByGpc() || signalRequestGpc() || campaignDenied();
+  ));
+  const campaignPolicy = () => {
+    if (documentGpc || protectedByGpc() || signalRequestGpc() || campaignChoice() === "denied") return "none";
+    return campaignChoice() === "granted" ? "full" : "utm";
+  };
   const google = createCookieGoogleAnalytics({
     pathname: () => route.pathname, href, id, ads, settings, setSettings, currentConsent, syncChoice,
     capture: () => signal?.capture(), purchaseSignalReady, forwardSignup,
@@ -62,7 +65,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
 
   function syncChoice() {
     const saved = readSignalChoice(document.cookie);
-    setCampaignDenied(unpersistedDenial || saved !== "granted");
+    setCampaignChoice(unpersistedDenial ? "denied" : saved);
     // localStorage is the SDK's browser input; mirror the expiring cookie into
     // it so expiration, cookie deletion and checkout cannot diverge.
     try {
@@ -243,7 +246,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
   }
 
   return {
-    configured, protectedByGpc, campaignBlocked, choose, beginCheckout, trackEvent,
+    configured, protectedByGpc, campaignPolicy, choose, beginCheckout, trackEvent,
     ready: () => id() ? google.analyticsAllowed() : settings()?.analytics_storage === "granted" && signalAllowed(),
     adsReady: google.adsReady, purchaseSignalReady, claimPurchase: google.claimPurchase,
   };

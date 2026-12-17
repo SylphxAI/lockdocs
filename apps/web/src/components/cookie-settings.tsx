@@ -1,5 +1,5 @@
 import { createContext, createEffect, createSignal, onCleanup, Show, useContext, type ParentProps } from "solid-js";
-import { CampaignBlocked } from "@/lib/campaign-navigation";
+import { CampaignPolicy } from "@/lib/campaign-navigation";
 import type { CheckoutSurface, ProSurface, TrackEvent } from "@/lib/analytics-events";
 import type { StoredChoice } from "@/lib/signal-privacy";
 import { useSiteLanguage } from "@/lib/site-language";
@@ -43,7 +43,7 @@ export function useProImpression(surface: ProSurface) {
 
 export function CookieSettings(props: ParentProps) {
   const [open, setOpen] = createSignal(false);
-  const { configured, protectedByGpc, campaignBlocked, choose, ...analytics } = createCookieConsent(setOpen);
+  const { configured, protectedByGpc, campaignPolicy, choose, ...analytics } = createCookieConsent(setOpen);
   let trigger: HTMLButtonElement | undefined;
   let panel: HTMLElement | undefined;
 
@@ -74,7 +74,7 @@ export function CookieSettings(props: ParentProps) {
   }
 
   return <CookieContext.Provider value={{ ...analytics, open: showFrom, configured }}>
-    <CampaignBlocked.Provider value={campaignBlocked}>{props.children}</CampaignBlocked.Provider>
+    <CampaignPolicy.Provider value={campaignPolicy}>{props.children}</CampaignPolicy.Provider>
     <Show when={configured() && open()}>
       <CookiePanel protectedByGpc={protectedByGpc()} choose={chooseAndClose}
         ref={element => { panel = element; }} onEscape={() => { if (trigger) close(); }} />

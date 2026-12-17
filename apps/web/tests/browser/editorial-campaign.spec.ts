@@ -3,8 +3,8 @@ import { analyticsFrame, install, settings, tagPath } from "./analytics-fixture"
 
 const comparison = "/context7-alternative";
 const guide = "/guides/up-to-date-docs-for-cursor-and-claude-code";
-const campaign = { gclid: "TEST999", utm_source: "google", utm_medium: "cpc", utm_campaign: "Docs + MCP & Pro" };
-const query = new URLSearchParams({ ...campaign, token: "private-sentinel" });
+const campaign = { utm_source: "google", utm_medium: "cpc", utm_campaign: "Docs + MCP & Pro" };
+const query = new URLSearchParams({ ...campaign, gclid: "TEST999", token: "private-sentinel" });
 const hero = (page: Page) => page.locator(".editorial-hero");
 const playground = (page: Page) => hero(page).getByRole("link", { name: /^(Try the playground|Try the Zod example)$/ });
 const pricing = (page: Page) => hero(page).getByRole("link", { name: "See Lockdocs Pro" });
@@ -54,7 +54,7 @@ for (const [path, secondary, destinations] of [
     }
     const next = path === comparison ? "/pricing" : "/playground";
     await (path === comparison ? pricing(page) : playground(page)).click();
-    await expect(page).toHaveURL(url => url.pathname === next && url.searchParams.get("gclid") === campaign.gclid);
+    await expect(page).toHaveURL(url => url.pathname === next && !url.searchParams.has("gclid") && url.searchParams.get("utm_source") === campaign.utm_source);
     expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(path === comparison
       ? { ...campaign, entry_surface: "context7_alternative" } : { ...campaign, example: "zod" });
     await expect(settings(page)).toBeVisible();
@@ -78,7 +78,8 @@ for (const choice of ["Sec-GPC", "Reject optional"] as const) {
     if (choice === "Sec-GPC") await page.setExtraHTTPHeaders(headers);
     await page.goto(guide + "?" + query);
     if (choice === "Reject optional") {
-      await expect(playground(page)).toHaveAttribute("href", /gclid=TEST999/);
+      await expect(playground(page)).toHaveAttribute("href", /utm_source=google/);
+      await expect(playground(page)).not.toHaveAttribute("href", /gclid=/);
       await settings(page).getByRole("button", { name: choice }).click();
     }
     await expect(playground(page)).toHaveAttribute("href", "/playground?example=zod#upgrade");

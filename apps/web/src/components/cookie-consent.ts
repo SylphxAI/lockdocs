@@ -32,7 +32,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
   const configured = () => Boolean(id() || ads() || ingestEnabled());
   const [settings, setSettings] = createSignal<SignalConsent>();
   const [protectedByGpc, setProtectedByGpc] = createSignal(false);
-  let signal: ReturnType<typeof createSignalBrowser> | undefined;
+  let signal: ReturnType<typeof createSignalBrowser<true>> | undefined;
   let signalPath: string | undefined;
   const checkoutAttempts = new Set<string>();
   let eventScope: string | undefined;
@@ -45,7 +45,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
   let serverGpc = documentGpc;
   const [campaignDenied, setCampaignDenied] = createSignal(readSignalChoice(
     import.meta.env.SSR ? requestHeaders?.get("cookie") ?? "" : document.cookie,
-  ) === "denied");
+  ) !== "granted");
   const campaignBlocked = () => documentGpc || protectedByGpc() || signalRequestGpc() || campaignDenied();
   const google = createCookieGoogleAnalytics({
     pathname: () => route.pathname, href, id, ads, settings, setSettings, currentConsent, syncChoice,
@@ -62,7 +62,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
 
   function syncChoice() {
     const saved = readSignalChoice(document.cookie);
-    setCampaignDenied(unpersistedDenial || saved === "denied");
+    setCampaignDenied(unpersistedDenial || saved !== "granted");
     // localStorage is the SDK's browser input; mirror the expiring cookie into
     // it so expiration, cookie deletion and checkout cannot diverge.
     try {
@@ -120,9 +120,8 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
         unpersistedDenial = migrateSignalChoice() === "denied";
         syncChoice();
         serverGpc = documentGpc || config.gpc === true;
-        // Pass an explicit unknown sentinel so Signal doesn't do a second geo
-        // lookup from a source the checkout server cannot consult.
-        signal = createSignalBrowser({ storageKey: signalStorageKey, region: typeof config.region === "string" ? config.region : "XX", gpc: serverGpc, ingest });
+        // All regions require a choice. Only emit our scrubbed, allowlisted paths.
+        signal = createSignalBrowser({ storageKey: signalStorageKey, requireExplicitConsent: true, autocapture: false, gpc: serverGpc, ingest });
         await signal.ready;
         if (controller.signal.aborted) return;
         setId(ga);

@@ -103,9 +103,9 @@ test("Money receives only a single allowlisted checkout surface", async t => {
 });
 
 for (const region of ["US", "CA", "AU"]) {
-  test(region + " opts out by default and binds complete attribution without a stored choice", async t => {
+  test(region + " binds complete attribution with an explicit choice", async t => {
     const { calls, start } = fixture(t);
-    const response = await start({ region, cookies: [ga, gs2, ...ads], attribution: touch });
+    const response = await start({ region, cookies: [choice("granted"), ga, gs2, ...ads], attribution: touch });
     assert.equal(response.headers.get("location"), location);
     assert.equal(calls.length, 1);
     const [{ url, init }] = calls;
@@ -123,7 +123,7 @@ for (const region of ["US", "CA", "AU"]) {
 }
 
 for (const [name, privacy] of [
-  ...["AX", "GF", "GP", "MQ", "MF", "RE", "YT"].map(region => [region, { region }] as const),
+  ...["US", "AU", "CA", "AX", "GF", "GP", "MQ", "MF", "RE", "YT"].map(region => [region, { region }] as const),
   ["EU", { region: "EU" }], ["Norway", { region: "NO" }], ["UK", { region: "GB" }], ["Switzerland", { region: "CH" }],
   ["unknown", { region: "XX" }], ["missing", {}], ["conflicting countries", { region: "DE, US" }],
   ["explicit opt-out", { region: "US", cookies: [choice("denied")] }],
@@ -174,7 +174,7 @@ test("omits invalid or duplicate identifiers and never uses URL, referrer or oth
     [ga, ga, gs1, gs2, ...ads, ...ads],
     ["_ga=%FF", "_ga_7FKD0Q6R5H=GS2.1.o2%24s0"],
   ];
-  for (const cookies of samples) await start({ region: "US", cookies, attribution: { gclid: "a/b", gbraid: "%", wbraid: "has space" } });
+  for (const cookies of samples) await start({ region: "US", cookies: [...cookies, choice("granted")], attribution: { gclid: "a/b", gbraid: "%", wbraid: "has space" } });
   assert.equal(calls.length, samples.length);
   for (const { init } of calls) assert.deepEqual(JSON.parse(String(init.body)),
     { checkout_session_id: id, consent: allGranted, page_location: canonical });

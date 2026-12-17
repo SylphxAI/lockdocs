@@ -37,7 +37,7 @@ test("checkout batch is consent-gated, zero-PII, key-only, and deterministic acr
   const outgoing = t.mock.method(globalThis, "fetch", async (_url: URL, _options: RequestInit) => new Response(null, { status: 202 }));
   const headers = new Headers({ Authorization: "inbound-fixture-only", Cookie: "private=fixture" });
   for (const [privacy, inbound] of [
-    [{ region: "DE" }, headers], [{}, headers], [{ storedChoice: "denied", region: "US" }, headers],
+    [{ region: "US" }, headers], [{ region: "DE" }, headers], [{}, headers], [{ storedChoice: "denied", region: "US" }, headers],
     [{ storedChoice: "granted", gpc: true }, headers], [{ storedChoice: "granted" }, new Headers({ "Sec-GPC": "1" })],
   ] as const) await signalCheckoutStarted("fixture", "GBP", privacy, inbound);
   assert.equal(outgoing.mock.callCount(), 0);

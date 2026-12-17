@@ -218,7 +218,7 @@ for (const [path, heading, entry_surface] of [
       if (mode === "analytics only") {
         await settings(page).getByRole("button", { name: "Analytics only", exact: true }).click();
       }
-      if (mode === "analytics only" || regionalDefault) {
+      if (mode === "analytics only") {
         await expect.poll(() => rows("page_view").map(row => row.properties.path)).toEqual([path]);
       }
 
@@ -227,7 +227,7 @@ for (const [path, heading, entry_surface] of [
       await expect(link).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
-      const expectedQuery = gpc ? { entry_surface } : { ...campaign, entry_surface, gclid: clicks.gclid, gbraid: clicks.gbraid, wbraid: clicks.wbraid };
+      const expectedQuery = { entry_surface };
       const href = new URL((await link.getAttribute("href"))!, page.url());
       expect(href.pathname).toBe("/pricing");
       expect(Object.fromEntries(href.searchParams)).toEqual(expectedQuery);
@@ -237,7 +237,7 @@ for (const [path, heading, entry_surface] of [
       await link.click();
       await expect(page).toHaveURL(url => url.pathname === "/pricing");
       expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(expectedQuery);
-      if (mode === "analytics only" || regionalDefault) {
+      if (mode === "analytics only") {
         await expect.poll(() => rows("pricing_view").map(row => row.properties.entry_surface)).toEqual([entry_surface]);
         await expect.poll(() => rows("pro_cta_clicked").map(row => row.properties)).toEqual(
           mode === "analytics only" ? [{ ...campaign, entry_surface }] : [],
@@ -284,7 +284,7 @@ for (const [path, heading, panelName, grant, labels, reportPath] of [
           expect(batches).toEqual([]);
           await panel.getByRole("button", { name: grant, exact: true }).click();
         }
-        if (mode === "analytics only" || regionalDefault) {
+        if (mode === "analytics only") {
           await expect.poll(() => rows("pricing_view")).toHaveLength(i + 1);
         }
         if (gpc) {
@@ -293,7 +293,7 @@ for (const [path, heading, panelName, grant, labels, reportPath] of [
           await expect(panel.getByRole("button", { name: grant, exact: true })).toBeDisabled();
           await page.keyboard.press("Escape");
         }
-        const landed = gpc ? {} : { ...campaign, gclid: clicks.gclid, gbraid: clicks.gbraid, wbraid: clicks.wbraid };
+        const landed = {};
         const link = proof.getByRole("link", { name: labels[i], exact: true });
         await link.click();
         await expect(page).toHaveURL(url => url.pathname === pathname && url.hash === hash);
@@ -302,10 +302,6 @@ for (const [path, heading, panelName, grant, labels, reportPath] of [
           expected.push({ ...campaign, entry_surface });
           await expect.poll(() => rows("pro_cta_clicked").map(row => row.properties)).toEqual(expected);
           await expect.poll(() => rows("page_view").filter(row => row.properties.path === pathname)).toHaveLength(1);
-        } else if (regionalDefault) {
-          // Existing regional-default page views are unchanged, but a proof click requires a choice.
-          await expect.poll(() => rows("page_view").filter(row => row.properties.path === pathname)).toHaveLength(1);
-          expect(rows("pro_cta_clicked")).toEqual([]);
         } else {
           expect(requests).toEqual([]);
           expect(await page.evaluate(() => localStorage.getItem("lockdocs.signal.v1.touch"))).toBeNull();
@@ -360,7 +356,7 @@ for (const [mode, zh, currency, surface] of [
       await page.keyboard.press("Escape");
     }
     const explicit = mode === "analytics only" || mode === "accept all";
-    if (explicit || mode === "regional default") await expect.poll(() => rows("pricing_view").map(row => row.properties.entry_surface)).toEqual([surface]);
+    if (explicit) await expect.poll(() => rows("pricing_view").map(row => row.properties.entry_surface)).toEqual([surface]);
     const { gclid, gbraid, wbraid } = clicks;
     if (mode === "accept all") expect(rows("pricing_view")[0].properties).toEqual({
       path: pricingPath, entry_surface: surface, ...campaign, gclid, gbraid, wbraid,
@@ -401,7 +397,7 @@ for (const [mode, zh, currency, surface] of [
     ]);
     else expect(rows("pricing_buy_clicked")).toEqual([]);
     if (mode === "pre-consent" || mode === "reject" || mode === "GPC") expect(requests).toEqual([]);
-    for (const event of ["pro_cta_clicked", "paywall_view", "begin_checkout", "checkout_started", "purchase_completed"]) {
+    for (const event of ["pro_cta_clicked", "paywall_view", "begin_checkout", "checkout_started", "purchase"]) {
       expect(rows(event)).toEqual([]);
     }
   });

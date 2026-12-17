@@ -86,6 +86,7 @@ export async function checkout(request: Request) {
   const ga = measurementId();
   const signalEnabled = signalConfig() !== null;
   const privacy = signalRequestPrivacy(request);
+  privacy.region = undefined; // Never infer a grant from a country.
   let attribution: SignalAttribution | undefined;
   let intent: string | undefined;
   try {

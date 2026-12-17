@@ -113,7 +113,7 @@ function fixture(t: TestContext) {
 const analyticsOnly = { session_id: sid, analytics_consent: true, ads_consent: false };
 const purchaseEventId = "lockdocs-purchase-" + createHash("sha256").update(checkoutName).digest("hex");
 const expectedBatch = { consent: "granted", events: [{ event_id: purchaseEventId, distinct_id: purchaseEventId,
-  event_name: "purchase_completed", numeric_value: 82.5,
+  event_name: "purchase", numeric_value: 82.5,
   properties: { currency: "GBP", plan_sku: "lockdocs_pro_seat_year", entry_surface: "pricing" } }] };
 
 test("analytics-only claims use Money's paid amount with Ads absent and ignore client prices", async t => {

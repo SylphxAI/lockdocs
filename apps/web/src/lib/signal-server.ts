@@ -4,12 +4,12 @@ import { signalConfig } from "./analytics-config";
 import { beginCheckoutParams, proPrice, type CheckoutSurface } from "./analytics-events";
 
 async function reportCheckoutEvent(
-  eventName: "checkout_started" | "purchase_completed", id: string,
+  eventName: "checkout_started" | "purchase", id: string,
   { value, currency, plan_sku, entry_surface }: { value: number; currency: string; plan_sku: string; entry_surface: CheckoutSurface },
   privacy: SignalPrivacy, headers: Headers,
 ) {
   const config = signalConfig();
-  if (!config || resolveEffectiveConsent(privacy, headers).analytics_storage !== "granted") return;
+  if (!config || !privacy.storedChoice || resolveEffectiveConsent(privacy, headers).analytics_storage !== "granted") return;
   const prefix = eventName === "checkout_started" ? "lockdocs-checkout-" : "lockdocs-purchase-";
   const eventId = prefix + createHash("sha256").update(id).digest("hex");
   const response = await fetch(new URL("/v1/analytics/events:batch", config.signalApiOrigin), {
@@ -31,7 +31,7 @@ export async function signalCheckoutStarted(checkoutId: string, currency: string
 // Only called with a settled, owner-verified Money checkout. Report the paid
 // amount (not today's catalogue amount); Lockdocs offers one purchasable SKU.
 export function signalPurchaseCompleted(checkout: { name: string; value: number; currency: string; entry_surface: CheckoutSurface }, privacy: SignalPrivacy, headers: Headers) {
-  return reportCheckoutEvent("purchase_completed", checkout.name, {
+  return reportCheckoutEvent("purchase", checkout.name, {
     value: checkout.value, currency: checkout.currency, plan_sku: proPrice.key, entry_surface: checkout.entry_surface,
   }, privacy, headers);
 }

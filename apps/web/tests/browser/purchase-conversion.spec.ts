@@ -43,9 +43,9 @@ test("claims a Money-verified Ads conversion once and strips the return URL", as
     ["event", "conversion", { send_to: adsId + "/" + adsLabel, value: 82.5, currency: "GBP", transaction_id: id }],
   ]);
   expect(claims).toEqual([{ session_id: paidSession, analytics_consent: false, ads_consent: true }]);
-  const purchases = () => auth.signalBatches.flatMap(batch => batch.events).filter(row => row.event_name === "purchase_completed");
+  const purchases = () => auth.signalBatches.flatMap(batch => batch.events).filter(row => row.event_name === "purchase");
   await expect.poll(purchases).toEqual([{
-    event_id: signalEventId, distinct_id: signalEventId, event_name: "purchase_completed", numeric_value: 82.5,
+    event_id: signalEventId, distinct_id: signalEventId, event_name: "purchase", numeric_value: 82.5,
     properties: { currency: "GBP", entry_surface: "pricing", plan_sku: "lockdocs_pro_seat_year" },
   }]);
   expect(referrers.every(value => !value.includes(paidSession))).toBe(true);
@@ -99,7 +99,7 @@ for (const [choice, gpc] of [
     expect(await adsCommands(page)).toEqual([]);
     expect(claims).toEqual([]);
     expect(auth.calls).not.toContain("/v1/money/checkout_sessions:redeem");
-    expect(auth.signalBatches.flatMap(batch => batch.events).filter(row => row.event_name === "purchase_completed")).toEqual([]);
+    expect(auth.signalBatches.flatMap(batch => batch.events).filter(row => row.event_name === "purchase")).toEqual([]);
   });
 }
 
@@ -119,9 +119,9 @@ test.describe("organic checkout without any Ads configuration", () => {
     expect(claim.status()).toBe(204);
     expect(await claim.headerValue("set-cookie")).toBeNull();
     await expect(page).toHaveURL(auth.origin + returnPath);
-    const purchases = () => auth.signalBatches.flatMap(batch => batch.events).filter(row => row.event_name === "purchase_completed");
+    const purchases = () => auth.signalBatches.flatMap(batch => batch.events).filter(row => row.event_name === "purchase");
     expect(purchases()).toEqual([{
-      event_id: signalEventId, distinct_id: signalEventId, event_name: "purchase_completed", numeric_value: 82.5,
+      event_id: signalEventId, distinct_id: signalEventId, event_name: "purchase", numeric_value: 82.5,
       properties: { currency: "GBP", entry_surface: "pricing", plan_sku: "lockdocs_pro_seat_year" },
     }]);
     expect(await adsCommands(page)).toEqual([]);

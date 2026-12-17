@@ -282,25 +282,21 @@ for (const [region, trace] of [["UK", "GB"], ["Switzerland", "CH"], ["unknown", 
 }
 
 for (const region of ["US", "CA", "AU"]) {
-  test(region + " grants all flags without storing an implicit choice and honors rejection on reload", async ({ page }) => {
+  test(region + " waits for explicit consent and honors rejection on reload", async ({ page }) => {
     const wire: URLSearchParams[] = [];
     const hits = await install(page, region, wire);
     await page.goto("/pricing?gclid=fixture-click");
-    await expect.poll(() => hits.length).toBe(1);
-    await expect.poll(() => commands(page)).toContainEqual(["consent", "default", {
-      analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted",
-    }]);
-    await expect.poll(() => wire.filter(params => params.get("en") === "page_view").map(params => params.get("dl"))).toEqual([new URL("/pricing", page.url()).href]);
-    await expect(settings(page)).toHaveCount(0);
+    await expect(settings(page)).toBeVisible();
+    expect(hits).toHaveLength(0);
+    expect(wire).toHaveLength(0);
     const saved = () => page.evaluate(() => [document.cookie.includes("__Host-lockdocs-signal-choice="), localStorage.getItem("lockdocs.signal.v1.consent")]);
     expect(await saved()).toEqual([false, null]);
-    await page.getByRole("button", { name: "Cookie settings", exact: true }).click();
     await settings(page).getByRole("button", { name: "Reject optional" }).click();
     expect(await saved()).toEqual([true, "denied"]);
     await page.reload();
     await expect(page.getByRole("button", { name: "Cookie settings", exact: true })).toBeEnabled();
     await expect(page.locator("iframe")).toHaveCount(0);
-    expect(hits).toHaveLength(1);
+    expect(hits).toHaveLength(0);
     expect(await page.evaluate(() => localStorage.getItem("lockdocs.signal.v1.touch"))).toBeNull();
   });
 }

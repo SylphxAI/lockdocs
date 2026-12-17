@@ -15,7 +15,7 @@ npx -y @sylphx/lockdocs setup
 
 [![npm](https://mark.sylphx.com/npm/v/@sylphx/lockdocs?color=7c9cff&label=npm)](https://www.npmjs.com/package/@sylphx/lockdocs)
 [![npm downloads](https://mark.sylphx.com/npm/dm/@sylphx/lockdocs?color=7c9cff&label=downloads)](https://www.npmjs.com/package/@sylphx/lockdocs)
-[![CI](https://github.com/SylphxAI/lockdocs/actions/workflows/ci.yml/badge.svg)](https://github.com/SylphxAI/lockdocs/actions/workflows/ci.yml)
+[![CI](https://github.com/SylphxAI/lockdocs/actions/workflows/verify.yml/badge.svg)](https://github.com/SylphxAI/lockdocs/actions/workflows/verify.yml)
 [![MCP Registry](https://mark.sylphx.com/badge/MCP%20Registry-io.github.SylphxAI%2Flockdocs-42d6a4)](https://registry.modelcontextprotocol.io/v0/servers?search=lockdocs)
 [![Glama MCP Server Quality Score](https://glama.ai/mcp/servers/SylphxAI/lockdocs/badges/score.svg)](https://glama.ai/mcp/servers/SylphxAI/lockdocs)
 [![License: MIT](https://mark.sylphx.com/badge/license-MIT-ffb454)](https://github.com/SylphxAI/lockdocs/blob/main/LICENSE) <!-- repomap:agent-ready -->[![agent-ready 94/100](https://mark.sylphx.com/badge/agent--ready-94%2F100-brightgreen)](https://github.com/SylphxAI/repomap#agent-readiness-score)<!-- /repomap:agent-ready -->

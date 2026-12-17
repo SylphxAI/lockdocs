@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
-import { test, adsId, adsLabel, paidCheckout, paidSession } from "./auth-fixture";
+import { test, adsId, paidCheckout, paidSession } from "./auth-fixture";
 import { analyticsFrame, commands, install, settings } from "./analytics-fixture";
 import { claimedPurchasesKey, purchaseConversionPath } from "../../src/lib/google-ads";
 
@@ -19,7 +19,7 @@ async function signIn(page: Page, origin: string) {
   await expect(page.getByRole("heading", { name: "Fixture reader" })).toBeVisible();
 }
 
-test("claims a Money-verified Ads conversion once and strips the return URL", async ({ page, auth }) => {
+test("leaves Ads purchases to Events and strips the return URL", async ({ page, auth }) => {
   const hits = await install(page, "DE");
   await signIn(page, auth.origin);
   const landing = await page.goto(auth.origin + "/pro?gclid=TEST123&private=sentinel");
@@ -37,12 +37,8 @@ test("claims a Money-verified Ads conversion once and strips the return URL", as
   const response = await page.goto(auth.origin + checkoutReturn);
   expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
   await expect(page).toHaveURL(auth.origin + returnPath);
-  const id = createHash("sha256").update("lockdocs-ads-purchase:" + paidCheckout).digest("hex").slice(0, 32);
-  await expect.poll(() => adsCommands(page)).toEqual([
-    ["config", adsId, { send_page_view: false }],
-    ["event", "conversion", { send_to: adsId + "/" + adsLabel, value: 82.5, currency: "GBP", transaction_id: id }],
-  ]);
-  expect(claims).toEqual([{ session_id: paidSession, analytics_consent: false, ads_consent: true }]);
+  await expect.poll(() => adsCommands(page)).toEqual([["config", adsId, { send_page_view: false }]]);
+  expect(claims).toEqual([]);
   const purchases = () => auth.signalBatches.flatMap(batch => batch.events).filter(row => row.event_name === "purchase");
   await expect.poll(purchases).toEqual([{
     event_id: signalEventId, distinct_id: signalEventId, event_name: "purchase", numeric_value: 82.5,
@@ -52,30 +48,11 @@ test("claims a Money-verified Ads conversion once and strips the return URL", as
   expect(JSON.stringify(await commands(page))).not.toContain(paidSession);
   expect(hits.length).toBeGreaterThan(0);
   const cookie = (await page.context().cookies(auth.origin + purchaseConversionPath)).find(entry => entry.name === "__Secure-lockdocs-ads-claimed");
-  expect(cookie).toMatchObject({ secure: true, httpOnly: true, sameSite: "Lax", path: purchaseConversionPath });
-  expect(await page.evaluate(key => localStorage.getItem(key), claimedPurchasesKey)).toBe(id);
-  expect(await page.evaluate(() => (window as Window & { gtag?: unknown }).gtag)).toBeUndefined();
-
+  expect(cookie).toBeUndefined();
+  expect(await page.evaluate(key => localStorage.getItem(key), claimedPurchasesKey)).toBeNull();
   await page.reload();
   await expect.poll(() => adsCommands(page)).toEqual([["config", adsId, { send_page_view: false }]]);
-  expect(claims).toHaveLength(1);
-  const [replay] = await Promise.all([
-    page.waitForResponse(item => new URL(item.url()).pathname === purchaseConversionPath && item.request().postDataJSON().ads_consent),
-    page.goto(auth.origin + checkoutReturn),
-  ]);
-  expect(replay.status()).toBe(204);
-  await expect(page).toHaveURL(auth.origin + returnPath);
-  expect(await adsCommands(page)).toEqual([["config", adsId, { send_page_view: false }]]);
-  expect(auth.rejections).toEqual([]);
-
-  // Simulate a removed server cookie. The verified 200 still must not queue a duplicate locally.
-  await page.context().clearCookies({ name: "__Secure-lockdocs-ads-claimed" });
-  const [recovered] = await Promise.all([
-    page.waitForResponse(item => new URL(item.url()).pathname === purchaseConversionPath && item.request().postDataJSON().ads_consent),
-    page.goto(auth.origin + checkoutReturn),
-  ]);
-  expect(recovered.status()).toBe(200);
-  expect(await adsCommands(page)).toEqual([["config", adsId, { send_page_view: false }]]);
+  expect(claims).toEqual([]);
 });
 
 for (const [choice, gpc] of [

@@ -5,8 +5,7 @@ import { clearAnalyticsCookies } from "@/lib/signal-browser";
 import { consumeSignup } from "@/lib/signup-analytics";
 import { localizedPath, defaultLocale } from "@/lib/locales";
 import {
-  claimedPurchases, claimedPurchasesKey, currencyCodePattern, fullAdsConsent, maxClaimedPurchases,
-  purchaseConversionPath, transactionIdPattern,
+  fullAdsConsent, purchaseConversionPath,
 } from "@/lib/google-ads";
 
 type Page = NonNullable<ReturnType<typeof analyticsPage>>;
@@ -145,32 +144,12 @@ export function createCookieGoogleAnalytics({
   async function claimPurchase(sid: string, destinations: PurchaseDestinations, abort: AbortSignal) {
     try {
       syncChoice();
-      const client = tag?.contentWindow as Tag | undefined;
-      const destination = ads();
-      const analyticsConsent = destinations.signal && purchaseSignalReady();
-      const adsConsent = destinations.ads && adsReady() && !!client?.gtag && !!destination;
-      if ((!analyticsConsent && !adsConsent) || abort.aborted) return;
-      const response = await fetch(purchaseConversionPath, {
+      if (!destinations.signal || !purchaseSignalReady() || abort.aborted) return;
+      await fetch(purchaseConversionPath, {
         method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store", referrerPolicy: "no-referrer", signal: abort,
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-          session_id: sid, analytics_consent: analyticsConsent, ads_consent: adsConsent,
+          session_id: sid, analytics_consent: true, ads_consent: false,
         }),
-      });
-      if (response.status !== 200 || !adsConsent || !client?.gtag || !destination) return;
-      const purchase = await response.json();
-      syncChoice();
-      if (abort.aborted || !adsReady() || tag?.contentWindow !== client ||
-          typeof purchase?.transactionId !== "string" || !transactionIdPattern.test(purchase.transactionId) ||
-          typeof purchase.value !== "number" || !Number.isFinite(purchase.value) || purchase.value <= 0 ||
-          typeof purchase.currency !== "string" || !currencyCodePattern.test(purchase.currency)) return;
-      try {
-        const claimed = claimedPurchases(localStorage.getItem(claimedPurchasesKey) ?? "");
-        if (claimed.includes(purchase.transactionId)) return;
-        localStorage.setItem(claimedPurchasesKey, [...claimed, purchase.transactionId].slice(-maxClaimedPurchases).join(","));
-      } catch { /* The server cookie and Google transaction ID still deduplicate. */ }
-      client.gtag("event", "conversion", {
-        send_to: destination.googleAdsId + "/" + destination.googleAdsPurchaseLabel,
-        value: purchase.value, currency: purchase.currency, transaction_id: purchase.transactionId,
       });
     } catch { /* Optional tracking must not interrupt billing. */ }
   }

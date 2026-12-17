@@ -5,6 +5,7 @@ import {
   privateJson, privateRedirect, providerFetch, sameOrigin, type Session,
 } from "./auth";
 import { bindCheckoutAttribution, resolveEffectiveConsent, type SignalAttribution } from "@sylphx/sdk/signal";
+import { liveOpsMetadata } from "./liveops-metadata";
 import { signalRequestPrivacy } from "./signal-privacy";
 import { canonicalOrigin } from "./indexing";
 import { measurementId, signalConfig } from "./analytics-config";
@@ -70,7 +71,7 @@ function stripeUrl(url: unknown, host: "checkout.stripe.com" | "billing.stripe.c
   }
 }
 
-export async function checkout(request: Request) {
+export async function checkout(request: Request, locals?: unknown) {
   const cfg = checkoutConfig();
   if (!cfg) return privateJson({ error: "billing_unavailable" }, 503);
   if (!sameOrigin(request, cfg.origin)) return privateJson({ error: "invalid_origin" }, 403);
@@ -126,7 +127,8 @@ export async function checkout(request: Request) {
         subject: { end_user: session.id },
         line_items: [{ price: cfg.price.key, quantity: 1 }],
         currency_code: currency,
-        metadata: { entry_surface: surface },
+        metadata: { entry_surface: surface, ...liveOpsMetadata(locals,
+          resolveEffectiveConsent(privacy, request.headers).analytics_storage === "granted") },
         success_url: new URL("/dashboard?billing=return&session_id={CHECKOUT_SESSION_ID}", cfg.origin).href,
         cancel_url: backToPricing.href,
         consent_collection: { terms_required: true, terms_text: cfg.termsText, terms_version: cfg.termsVersion },

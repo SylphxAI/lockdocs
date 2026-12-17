@@ -1,4 +1,5 @@
 import { createContext, createEffect, createSignal, onCleanup, Show, useContext, type ParentProps } from "solid-js";
+import { useLocation } from "@solidjs/router";
 import { CampaignPolicy } from "@/lib/campaign-navigation";
 import type { CheckoutSurface, ProSurface, TrackEvent } from "@/lib/analytics-events";
 import type { StoredChoice } from "@/lib/signal-privacy";
@@ -42,13 +43,13 @@ export function useProImpression(surface: ProSurface) {
 }
 
 export function CookieSettings(props: ParentProps) {
-  const [open, setOpen] = createSignal(false);
-  const { configured, protectedByGpc, campaignPolicy, choose, ...analytics } = createCookieConsent(setOpen);
+  const { initialPrompt, configured, protectedByGpc, campaignPolicy, choose, ...analytics } = createCookieConsent(value => setOpen(value || !!trigger));
+  const [open, setOpen] = createSignal(initialPrompt);
   let trigger: HTMLButtonElement | undefined;
   let panel: HTMLElement | undefined;
 
   createEffect(() => {
-    if (!configured() || !open() || !panel) return;
+    if (!open() || !panel) return;
     const element = panel;
     const root = document.documentElement;
     const reserveSpace = () => root.style.setProperty("--cookie-bar-height", element.getBoundingClientRect().height + "px");
@@ -63,19 +64,20 @@ export function CookieSettings(props: ParentProps) {
 
   function close() { setOpen(false); trigger?.focus(); trigger = undefined; }
   function showFrom(button: HTMLButtonElement) {
-    if (!configured()) return;
     trigger = button;
     setOpen(true);
     queueMicrotask(() => panel?.focus());
   }
 
   function chooseAndClose(next: StoredChoice) {
+    if (!configured()) return false;
     if (choose(next)) close();
+    return true;
   }
 
   return <CookieContext.Provider value={{ ...analytics, open: showFrom, configured }}>
     <CampaignPolicy.Provider value={campaignPolicy}>{props.children}</CampaignPolicy.Provider>
-    <Show when={configured() && open()}>
+    <Show when={open()}>
       <CookiePanel protectedByGpc={protectedByGpc()} choose={chooseAndClose}
         ref={element => { panel = element; }} onEscape={() => { if (trigger) close(); }} />
     </Show>
@@ -85,5 +87,13 @@ export function CookieSettings(props: ParentProps) {
 export function CookieSettingsButton() {
   const settings = useCookieSettings();
   const { text } = useSiteLanguage();
-  return <button class="footer-cookie" type="button" disabled={!settings.configured()} aria-controls="cookie-settings" onClick={event => settings.open(event.currentTarget)}>{text("Cookie settings", "Cookie 設定")}</button>;
+  const route = useLocation();
+  return <form method="get" action={route.pathname} on:submit={event => {
+    if (!(event.submitter instanceof HTMLButtonElement)) return;
+    event.preventDefault();
+    settings.open(event.submitter);
+  }}>
+    <input type="hidden" name="cookie_settings" value="1"/>
+    <button class="footer-cookie" type="submit" aria-controls="cookie-settings">{text("Cookie settings", "Cookie 設定")}</button>
+  </form>;
 }

@@ -69,7 +69,7 @@ export default function Pricing() {
           analytics.beginCheckout(form, currency(), entrySurface());
         }}>
         <input type="hidden" name={checkoutIntentField} disabled/>
-        <input type="hidden" name="signal_blocked" value="1"/>
+        <input type="hidden" name="signal_blocked" value="1" disabled/>
         <input type="hidden" name="signal_touch" disabled/>
         <input type="hidden" name="currency" value={currency()}/>
         <input type="hidden" name="entry_surface" value={entrySurface()}/>

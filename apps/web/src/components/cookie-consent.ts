@@ -31,7 +31,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
   const [ingestEnabled, setIngestEnabled] = createSignal(false);
   const configured = () => Boolean(id() || ads() || ingestEnabled());
   const [settings, setSettings] = createSignal<SignalConsent>();
-  const [protectedByGpc, setProtectedByGpc] = createSignal(false);
+
   let signal: ReturnType<typeof createSignalBrowser<true>> | undefined;
   let signalPath: string | undefined;
   const checkoutAttempts = new Set<string>();
@@ -42,6 +42,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
   const documentGpc = import.meta.env.SSR
     ? signalRequestGpc(requestHeaders)
     : document.documentElement.dataset.campaignGpc === "1";
+  const [protectedByGpc, setProtectedByGpc] = createSignal(documentGpc);
   let serverGpc = documentGpc;
   const [campaignChoice, setCampaignChoice] = createSignal(readSignalChoice(
     import.meta.env.SSR ? requestHeaders?.get("cookie") ?? "" : document.cookie,
@@ -85,7 +86,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
     setProtectedByGpc(gpc);
     google.apply();
     queueMicrotask(syncSignalPage);
-    if (prompt) setOpen(saved === undefined && !gpc && currentConsent().analytics_storage === "denied");
+    if (prompt) setOpen(query.cookie_settings === "1" || (saved === undefined && !gpc && currentConsent().analytics_storage === "denied"));
   }
 
   onMount(() => {
@@ -246,6 +247,8 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
   }
 
   return {
+    initialPrompt: import.meta.env.SSR ? query.cookie_settings === "1" || (!documentGpc && !campaignChoice())
+      : document.body.dataset.cookiePrompt === "1",
     configured, protectedByGpc, campaignPolicy, choose, beginCheckout, trackEvent,
     ready: () => id() ? google.analyticsAllowed() : settings()?.analytics_storage === "granted" && signalAllowed(),
     adsReady: google.adsReady, purchaseSignalReady, claimPurchase: google.claimPurchase,

@@ -73,8 +73,8 @@ export function privateJson(body: object, status = 200) {
   return Response.json(body, { status, headers: privateHeaders });
 }
 
-export function privateRedirect(url: URL) {
-  return new Response(null, { status: 303, headers: { ...privateHeaders, Location: url.href } });
+export function privateRedirect(url: URL, status: 302 | 303 = 303) {
+  return new Response(null, { status, headers: { ...privateHeaders, Location: url.href } });
 }
 
 export function sameOrigin(request: Request, origin: string) {

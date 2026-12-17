@@ -55,7 +55,7 @@ function fixture(t: TestContext) {
 
 test("the same intent sends the same scoped key; another intent, buyer or currency sends another", async t => {
   const { creates, money, start } = fixture(t);
-  const redirect = { status: 303, location: stripe };
+  const redirect = { status: 302, location: stripe };
   assert.deepEqual(await start([intentA]), redirect);
   assert.deepEqual(await start([intentA]), redirect);
   assert.deepEqual(await start([intentB]), redirect);
@@ -74,7 +74,7 @@ test("the same intent sends the same scoped key; another intent, buyer or curren
 test("a missing, duplicate or malformed intent checks out exactly as before, without a key", async t => {
   const { creates, bindings, start } = fixture(t);
   const baseline = await start();
-  assert.deepEqual(baseline, { status: 303, location: stripe });
+  assert.deepEqual(baseline, { status: 302, location: stripe });
   for (const intents of [[""], [intentA.toUpperCase()], [intentA.slice(1)], [intentA + "0"], [" " + intentA], ["g".repeat(64)],
     [intentA, intentA], [intentA, intentB], [new File([intentA], "intent")]]) {
     assert.deepEqual(await start(intents), baseline);

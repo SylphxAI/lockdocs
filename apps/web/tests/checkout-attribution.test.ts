@@ -82,7 +82,7 @@ test("Money receives only a single allowlisted checkout surface", async t => {
   const { calls, checkoutMetadata, start } = fixture(t);
   for (const form of [undefined, new URLSearchParams({ currency: "GBP" })]) {
     const response = await start({ cookies: [ga, gs1], gpc: "1", body: form });
-    assert.equal(response.status, 303);
+    assert.equal(response.status, 302);
     assert.equal(response.headers.get("location"), location);
     assert.deepEqual(checkoutMetadata.splice(0), [{ entry_surface: "pricing" }]);
   }

@@ -4,7 +4,7 @@ import {
   appOrigin, authConfigured, getSession, httpsOrigin, isVerifiedSession, moneyAccessToken,
   privateJson, privateRedirect, providerFetch, sameOrigin, type Session,
 } from "./auth";
-import { bindCheckoutAttribution, resolveEffectiveConsent, type SignalAttribution } from "@sylphx/sdk/signal";
+import { parseSignalAttribution, bindCheckoutAttribution, resolveEffectiveConsent, type SignalAttribution } from "@sylphx/sdk/signal";
 import { liveOpsMetadata } from "./liveops-metadata";
 import { signalRequestPrivacy } from "./signal-privacy";
 import { canonicalOrigin } from "./indexing";
@@ -102,10 +102,17 @@ export async function checkout(request: Request, locals?: unknown) {
       if (!known) return privateJson({ error: "invalid_entry_surface" }, 400);
       surface = known;
     }
-    // An unready browser or a navigator-only GPC signal can lower permission;
+    // A navigator-only GPC signal can lower permission;
     // the form can never grant it. The SDK applies policy again at binding.
     if (form.has("signal_blocked")) privacy.gpc = true;
     const [touch, ...duplicates] = form.getAll("signal_touch");
+    // Native submits have no browser SDK. Only parse a same-origin pricing
+    // referrer after a stored grant; never forward the URL itself.
+    if (touch === undefined && privacy.storedChoice === "granted" &&
+        resolveEffectiveConsent(privacy, request.headers).ad_storage === "granted") {
+      const ref = URL.parse(request.headers.get("referer") ?? "");
+      if (ref?.origin === cfg.origin && /^\/(?:zh-TW\/)?pricing\/?$/.test(ref.pathname)) attribution = parseSignalAttribution(ref);
+    }
     if ((ga || signalEnabled) && resolveEffectiveConsent(privacy, request.headers).analytics_storage === "granted" &&
         !duplicates.length && typeof touch === "string" && touch.length <= 4096) {
       try { attribution = JSON.parse(touch); } catch { /* Omit malformed optional attribution. */ }
@@ -152,7 +159,7 @@ export async function checkout(request: Request, locals?: unknown) {
             }).catch(() => console.warn("Checkout attribution binding unavailable"));
           }
         }
-        return privateRedirect(location);
+        return privateRedirect(location, 302);
       }
     }
   } catch { /* Fail closed on upstream errors and unexpected data. */ }

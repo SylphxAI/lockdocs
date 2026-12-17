@@ -6,5 +6,5 @@ export function liveOpsMetadata(locals: unknown, allowed: boolean) {
   const { subjectId, manifestVersion } = served;
   if (typeof subjectId !== "string" || !subjectId.trim() ||
       typeof manifestVersion !== "string" || !manifestVersion.trim()) return {};
-  return { liveops_subject_id: subjectId, liveops_manifest_version: manifestVersion };
+  return { liveops_product_slug: "lockdocs", liveops_subject_id: subjectId, liveops_manifest_version: manifestVersion };
 }

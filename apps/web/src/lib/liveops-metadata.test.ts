@@ -6,7 +6,7 @@ import { liveOpsMetadata } from "./liveops-metadata";
 test("only a consented, complete served assignment contributes Money metadata", () => {
   const servedLiveOps = { subjectId: "visitor", manifestVersion: "v7", slot: "ignored" };
   assert.deepEqual(liveOpsMetadata({ servedLiveOps }, true), {
-    liveops_subject_id: "visitor", liveops_manifest_version: "v7",
+    liveops_product_slug: "lockdocs", liveops_subject_id: "visitor", liveops_manifest_version: "v7",
   });
   assert.deepEqual(liveOpsMetadata({ servedLiveOps }, false), {});
   assert.deepEqual(liveOpsMetadata(undefined, true), {});

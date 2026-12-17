@@ -35,6 +35,17 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      # Full history covers reachable commits, not a displaced push tip.
+      - &ensure-push-base
+        name: Ensure the exact push base is available
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$BEFORE"
+            git rev-parse --verify "$BEFORE^{commit}"
+          fi
       - name: Non-v7 ids on added lines (owner standards/identifiers.md)
         uses: SylphxAI/.github/.github/actions/identifiers@main # main
 
@@ -55,6 +66,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+      - *ensure-push-base
       # Fails a change that adds a direct chat-API host (Telegram, Slack,
       # Discord) outside Notify. The allow-list is owned by the action.
       - uses: SylphxAI/.github/.github/actions/chat-senders@main # main
@@ -358,3 +370,15 @@ jobs:
         env:
           CHAT_SENDERS_RESULT: ${{ needs.chat-senders.result }}
         run: test "$CHAT_SENDERS_RESULT" = success
+
+  # Production requires verified; keep ci-ok as the single source of the verdict.
+  verified:
+    if: always()
+    needs: ci-ok
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require a successful ci-ok, including on skipped or cancelled runs
+        env:
+          RESULT: ${{ needs.ci-ok.result }}
+        run: test "$RESULT" = success

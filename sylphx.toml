@@ -10,10 +10,10 @@ LOCKDOCS_TENANT_AUTH_ORIGIN = { value = "https://auth.lockdocs.sylphx.com" }
 LOCKDOCS_GA4_MEASUREMENT_ID = { value = "G-7FKD0Q6R5H" }
 SYLPHX_API_URL = { value = "https://api.sylphx.com" }
 SYLPHX_MONEY_URL = { value = "https://api.sylphx.com" }
-SYLPHX_MONEY_PARENT = { from_secret = "SYLPHX_MONEY_PARENT" }
+SYLPHX_MONEY_PARENT = { value = "orgs/org_fs01afbdccgn8xdk1ghj5y47w0vtph/projects/prj_fs01t5s6w8gc2pj6jzh9xdaw89qs89/envs/env_fs01k5qrkmbj8rvdks13t3d10br3vg" }
 SYLPHX_MONEY_API_KEY = { from_secret = "SYLPHX_MONEY_API_KEY" }
 SYLPHX_PUBLISHABLE_KEY = { from_secret = "SYLPHX_PUBLISHABLE_KEY" }
-SYLPHX_AUTH_URL = { from_secret = "SYLPHX_AUTH_URL" }
+SYLPHX_AUTH_URL = { value = "https://api.sylphx.com" }
 SYLPHX_AUTH_SECRET_KEY = { from_secret = "SYLPHX_AUTH_SECRET_KEY" }
 SYLPHX_AUTH_ORGANIZATION_ID = { from_secret = "SYLPHX_AUTH_ORGANIZATION_ID" }
 LOCKDOCS_CCR_TERMS_VERSION = { value = "lockdocs-pro-ccr-2026-11-21" }

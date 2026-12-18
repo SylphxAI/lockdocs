@@ -281,18 +281,21 @@ for (const [region, trace] of [["UK", "GB"], ["Switzerland", "CH"], ["unknown", 
   });
 }
 
-for (const region of ["US", "CA", "AU"]) {
-  test(region + " waits for explicit consent and honors rejection on reload", async ({ page }) => {
+for (const region of ["US", "JP", "HK", "CA", "AU"]) {
+  test(region + " uses regional analytics without a prompt and honors rejection on reload", async ({ page }) => {
     const wire: URLSearchParams[] = [];
     const hits = await install(page, region, wire);
     await page.goto("/pricing?gclid=fixture-click");
-    await expect(settings(page)).toBeVisible();
-    expect(hits).toHaveLength(0);
-    expect(wire).toHaveLength(0);
+    await expect.poll(() => hits.length).toBe(1);
+    await expect(settings(page)).toHaveCount(0);
+    await expect.poll(() => wire.map(event => event.get("en"))).toContain("page_view");
+    expect(await page.evaluate(() => localStorage.getItem("lockdocs.signal.v1.touch"))).toBeNull();
+    await page.getByRole("button", { name: "Cookie settings", exact: true }).click();
     const saved = () => page.evaluate(() => [document.cookie.includes("__Host-lockdocs-signal-choice="), localStorage.getItem("lockdocs.signal.v1.consent")]);
     expect(await saved()).toEqual([false, null]);
     await settings(page).getByRole("button", { name: "Reject optional" }).click();
     expect(await saved()).toEqual([true, "denied"]);
+    hits.length = 0;
     await page.reload();
     await expect(page.getByRole("button", { name: "Cookie settings", exact: true })).toBeEnabled();
     await expect(page.locator("iframe")).toHaveCount(0);
@@ -515,6 +518,7 @@ authTest("Signal captures a permitted campaign before sign-in and submits it aft
   await install(page, "US");
   await page.goto(auth.origin + "/pricing?gclid=fixture-click&utm_source=docs&private=hidden&gbraid=bad%2Fid");
   const touch = () => page.evaluate(() => JSON.parse(localStorage.getItem("lockdocs.signal.v1.touch") ?? "null")?.touch);
+  await page.getByRole("button", { name: "Cookie settings", exact: true }).click();
   await expect(settings(page)).toBeVisible();
   expect(await touch()).toBeUndefined();
   await settings(page).getByRole("button", { name: "Allow analytics & ads" }).click();

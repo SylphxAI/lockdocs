@@ -4,7 +4,7 @@ import { getRequestEvent } from "solid-js/web";
 import { mint } from "@sylphx/sdk/ids";
 import { createSignalBrowser, resolveEffectiveConsent, type SignalAttribution, type SignalConsent } from "@sylphx/sdk/signal";
 import { migrateSignalChoice, saveSignalChoice } from "@/lib/signal-browser";
-import { readSignalChoice, signalChoiceKey, signalRequestGpc, signalStorageKey, type StoredChoice } from "@/lib/signal-privacy";
+import { initialCookiePrompt, readSignalChoice, signalChoiceKey, signalRequestGpc, signalStorageKey, type StoredChoice } from "@/lib/signal-privacy";
 import { analyticsPage } from "@/lib/analytics-page";
 import { behavioralParams, beginCheckoutParams, knownCheckoutSurface, pricingCheckoutSurface, type CheckoutSurface, type TrackEvent } from "@/lib/analytics-events";
 import { consumeSignup } from "@/lib/signup-analytics";
@@ -32,7 +32,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
   const configured = () => Boolean(id() || ads() || ingestEnabled());
   const [settings, setSettings] = createSignal<SignalConsent>();
 
-  let signal: ReturnType<typeof createSignalBrowser<true>> | undefined;
+  let signal: ReturnType<typeof createSignalBrowser> | undefined;
   let signalPath: string | undefined;
   const checkoutAttempts = new Set<string>();
   let eventScope: string | undefined;
@@ -60,7 +60,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
     // GPC can change after first paint; the SDK always rechecks navigator GPC.
     const consent = signal?.getConsent() ?? resolveEffectiveConsent();
     // A regional GA default is not an explicit grant to the Ads destination.
-    if (!ads() || (!unpersistedDenial && readSignalChoice(document.cookie) === "granted")) return consent;
+    if (!unpersistedDenial && readSignalChoice(document.cookie) === "granted") return consent;
     return { ...consent, ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" } as const;
   }
 
@@ -124,8 +124,11 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
         unpersistedDenial = migrateSignalChoice() === "denied";
         syncChoice();
         serverGpc = documentGpc || config.gpc === true;
-        // All regions require a choice. Only emit our scrubbed, allowlisted paths.
-        signal = createSignalBrowser({ storageKey: signalStorageKey, requireExplicitConsent: true, autocapture: false, gpc: serverGpc, ingest });
+        // Missing edge data must not trigger a second, browser-side lookup.
+        const region = typeof config.region === "string" ? config.region : "XX";
+        signal = createSignalBrowser({ storageKey: signalStorageKey, region, autocapture: false, gpc: serverGpc, ingest,
+          projectAttribution: touch => campaignChoice() ? touch : {},
+        });
         await signal.ready;
         if (controller.signal.aborted) return;
         setId(ga);
@@ -137,7 +140,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
   });
 
   function signalAllowed() {
-    return !!signal && ingestEnabled() && currentConsent().analytics_storage === "granted";
+    return !!signal && ingestEnabled() && !!campaignChoice() && currentConsent().analytics_storage === "granted";
   }
 
   function syncSignalPage() {
@@ -247,7 +250,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
   }
 
   return {
-    initialPrompt: import.meta.env.SSR ? query.cookie_settings === "1" || (!documentGpc && !campaignChoice())
+    initialPrompt: import.meta.env.SSR ? initialCookiePrompt(getRequestEvent()?.request)
       : document.body.dataset.cookiePrompt === "1",
     configured, protectedByGpc, campaignPolicy, choose, beginCheckout, trackEvent,
     ready: () => id() ? google.analyticsAllowed() : settings()?.analytics_storage === "granted" && signalAllowed(),

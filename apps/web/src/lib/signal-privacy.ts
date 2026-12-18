@@ -24,3 +24,10 @@ export function signalRequestPrivacy(request: Request): SignalPrivacy {
   return { region: request.headers.get("cf-ipcountry") ?? undefined,
     storedChoice: readSignalChoice(request.headers.get("cookie") ?? "") };
 }
+
+export function initialCookiePrompt(request?: Request) {
+  if (request && new URL(request.url).searchParams.get("cookie_settings") === "1") return true;
+  const privacy = request ? signalRequestPrivacy(request) : {};
+  return !privacy.storedChoice && !signalRequestGpc(request?.headers) &&
+    resolveEffectiveConsent(privacy).analytics_storage === "denied";
+}

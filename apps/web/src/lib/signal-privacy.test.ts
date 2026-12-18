@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { initialCookiePrompt, signalChoiceCookie } from "./signal-privacy";
+
+for (const country of ["US", "JP", "HK", "DE", "UK", "GB", "XX", "DE, US", ""]) {
+  test("SSR cookie prompt: " + (country || "missing"), () => {
+    const headers = new Headers();
+    if (country) headers.set("CF-IPCountry", country);
+    const prompt = (search = "") => initialCookiePrompt(new Request("https://example.org/" + search, { headers }));
+    assert.equal(prompt(), !["US", "JP", "HK"].includes(country));
+    headers.set("Cookie", signalChoiceCookie + "=denied");
+    assert.equal(prompt(), false);
+    headers.delete("Cookie");
+    headers.set("Sec-GPC", "1");
+    assert.equal(prompt(), false);
+    assert.equal(prompt("?cookie_settings=1"), true);
+  });
+}

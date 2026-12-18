@@ -66,3 +66,26 @@ test("choose and copy each install command without moving the hero", async ({ pa
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
   expect(errors).toEqual([]);
 });
+
+for (const path of ["/", "/zh-TW"]) {
+  test("install choice survives delayed hydration on " + path, async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route(/\.js(?:\?|$)/, async route => { await held; await route.continue(); });
+    await page.goto(path, { waitUntil: "commit" });
+    const card = page.locator(".install-card");
+    const pip = card.getByRole("radio", { name: "pip" });
+    const visible = card.locator("code:visible");
+    try {
+      await card.getByText("pip", { exact: true }).click();
+      await expect(pip).toBeChecked();
+      await expect(visible).toHaveText(commands[2]);
+    } finally { release(); }
+    await page.waitForLoadState();
+    await expect(pip).toBeChecked();
+    await expect(visible).toHaveText(commands[2]);
+    await card.getByRole("button", { name: path === "/" ? "Copy install command" : "複製安裝指令" }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(commands[2]);
+  });
+}

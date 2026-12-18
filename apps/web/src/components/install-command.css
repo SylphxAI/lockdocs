@@ -43,7 +43,9 @@
 
 /* Stack the commands so the longest one reserves space, even when it wraps. */
 .install-code code { grid-area: 1 / 1; visibility: hidden; align-self: center; overflow-wrap: anywhere; font-size: 12px; }
-.install-code code.active { visibility: visible; }
+.install-card:has(input[value="npx"]:checked) code[data-tool="npx"],
+.install-card:has(input[value="uvx"]:checked) code[data-tool="uvx"],
+.install-card:has(input[value="pip"]:checked) code[data-tool="pip"] { visibility: visible; }
 
 @media (max-width: 660px) {
   .install-card { margin-top: 14px; }

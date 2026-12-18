@@ -43,6 +43,8 @@ for (const zh of [false, true]) {
     const resolve = page.getByRole("button", { name: zh ? "查出套件版本" : "Resolve versions" });
     const showMore = page.getByRole("button", { name: zh ? "顯示更多套件" : "Show more packages" });
     const noOverflow = () => expect(page.evaluate(() => document.documentElement.scrollWidth)).resolves.toBeLessThanOrEqual(page.viewportSize()!.width);
+    const run = page.getByRole("button", { name: zh ? "在本機執行" : "Run locally", exact: true });
+    await expect(run).toHaveCount(0);
     await expect(search).toHaveCount(0);
     await expect(next).toHaveAttribute("aria-pressed", "true");
     const chosen = page.waitForEvent("filechooser");
@@ -59,6 +61,21 @@ for (const zh of [false, true]) {
     if (process.env.LOCKDOCS_LOCAL_CAPTURES) await page.screenshot({ path: info.outputPath("loaded.png"), fullPage: true });
 
     await expect(list).toHaveCount(35);
+    const originalUrl = page.url();
+    const heading = page.locator(".inspect .plan-label");
+    await expect(heading).toHaveText(zh ? "內建引用範例" : "Bundled citation preview");
+    await list.filter({ hasText: "workbench-sentinel-03" }).getByRole("button").click();
+    await expect(heading).toHaveText(zh ? "沒有內建引用" : "No bundled citation");
+    await run.click();
+    const command = page.locator("#pin-command");
+    await expect(command).toBeFocused();
+    await expect(command).toBeInViewport();
+    await expect(command).toContainText("pypi:workbench-sentinel-03@2.0.3 --offline");
+    expect(page.url()).toBe(originalUrl);
+    await page.getByRole("button", { name: zh ? "查看 Pro 報告範例" : "View example Pro report" }).click();
+    await expect(page.locator("#report-preview-title")).toBeFocused();
+    await expect(page.locator("#report-preview-title")).toBeInViewport();
+    expect(page.url()).toBe(originalUrl);
     await showMore.click();
     await expect(list).toHaveCount(45);
     await search.fill("  PYDANTIC  ");
@@ -67,6 +84,7 @@ for (const zh of [false, true]) {
     await expect(showMore).toHaveCount(0);
     await search.fill("workbench-private-no-match");
     await expect(page.getByText(zh ? "找不到符合的套件" : "No matching packages")).toBeVisible();
+    await expect(run).toBeDisabled();
     await expect(count).toHaveText(zh ? "符合 0 / 45 個套件" : "0 of 45 pinned");
     await expectNoInputError();
     await search.clear();

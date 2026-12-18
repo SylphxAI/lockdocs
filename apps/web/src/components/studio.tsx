@@ -42,6 +42,11 @@ export function Studio() {
     return current && visibleRows().includes(current) ? current : visibleRows()[0];
   });
   const isInspected = (row: Dependency) => inspected() === row;
+  function jumpTo(id: string) {
+    const target = document.getElementById(id);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "center" });
+  }
   let packageList!: HTMLUListElement;
 
   function updateQuery(next: string) {
@@ -94,7 +99,13 @@ export function Studio() {
             ? text(visibleRows().length + " of " + rows().length + " pinned", "符合 " + visibleRows().length + " / " + rows().length + " 個套件")
             : text(rows().length + " pinned", "已鎖定 " + rows().length + " 個套件")}</span>
         </div>
-        <Show when={localReport() && rows().length > 0 && rows()} keyed>{result => <PinReport rows={result} format={formatUsed()}/>}</Show>
+        <Show when={localReport() && rows().length > 0 && rows()} keyed>{result => <>
+          <PinReport rows={result} format={formatUsed()}/>
+          <div class="inline-actions pin-actions">
+            <button type="button" class="button primary small" disabled={!inspected()} onClick={() => jumpTo("pin-command")}>{text("Run locally", "在本機執行")}</button>
+            <button type="button" class="button secondary small" onClick={() => jumpTo("report-preview-title")}>{text("View example Pro report", "查看 Pro 報告範例")}</button>
+          </div>
+        </>}</Show>
         <Show when={rows().length > 5}><div class="package-filter">
           <Search size={16} aria-hidden="true"/>
           <input type="search" aria-label={text("Filter packages", "篩選套件")} placeholder={text("Filter packages…", "篩選套件…")}
@@ -110,17 +121,19 @@ export function Studio() {
         {visibleRows().length > count() && <button class="button secondary small" type="button" onClick={() => setCount(count() + pageSize)}>{text("Show more packages", "顯示更多套件")}</button>}
         <Show when={inspected()} keyed>{item => {
           const command = offlinePackageCommand(item);
+          const excerpt = sampleExcerpt(item);
+          const citation = sampleCitation(item);
           return <div class="inspect">
-          <div class="plan-label">{text("Bundled citation preview", "內建引用範例")}</div><h3><PackageText text={item.name + "@" + item.version}/></h3>
+          <div class="plan-label">{excerpt || citation ? text("Bundled citation preview", "內建引用範例") : text("No bundled citation", "沒有內建引用")}</div><h3><PackageText text={item.name + "@" + item.version}/></h3>
           <p class="quiet">{text("Pinned in ", "版本鎖定於 ")}<code>{formatUsed()}</code>{item.source === "git" && text(" · Git source", " · 來源為 Git")}{text(".", "。")}</p>
-          <Show when={sampleExcerpt(item)} fallback={<>{sampleCitation(item) ? <p class="citation"><PackageText text={sampleCitation(item) ?? ""}/></p> : <p class="quiet">{text("No bundled citation for this version. Run the CLI in your project to search the installed files.", "此版本沒有內建的引用範例。請在專案中執行 CLI，搜尋已安裝的檔案。")}</p>}</>}>
+          <Show when={excerpt} fallback={<>{citation ? <p class="citation"><PackageText text={citation ?? ""}/></p> : <p class="quiet">{text("No bundled citation for this version. Run the CLI in your project to search the installed files.", "此版本沒有內建的引用範例。請在專案中執行 CLI，搜尋已安裝的檔案。")}</p>}</>}>
             {excerpt => <><pre class="sample-source"><code>{excerpt().code}</code></pre><a class="doc-source" href={excerpt().url}>{excerpt().cite} <ArrowUpRight size={14}/></a></>}
           </Show>
           <p class="quiet">{text(
             "Run from your project root after installing its dependencies. Use Node.js 18+; npx may download Lockdocs before the offline query.",
             "請先安裝專案的相依套件，再到專案根目錄執行。需使用 Node.js 18 以上；離線查詢前，npx 可能需要先下載 Lockdocs。",
           )} <Link href="/guide#install-lockdocs" class="underline underline-offset-2">{text("CLI install options", "CLI 安裝方式（英文）")}</Link></p>
-          <div class="studio-command">
+          <div class="studio-command" id="pin-command" tabIndex={-1}>
             <code><PackageText text={command}/></code>
             <CopyButton value={command} label={text("Copy CLI command", "複製 CLI 指令")} analytics={{ surface: "playground_cli", command_kind: "cli" }}/>
           </div>
@@ -136,7 +149,7 @@ export function Studio() {
     </section>
     <PlaygroundMcp/>
     <section class="upgrade-section" id="upgrade" aria-labelledby="report-preview-title">
-      <div class="page-intro" ref={reportImpression}><div class="kicker"><span/> {text("PRO / REPORT PREVIEW", "PRO / 升級報告預覽")}</div><h2 id="report-preview-title">{text("See exactly what breaks.", "升級後，哪些程式碼需要改？")}</h2><p>{text("Compare call sites before and after an upgrade, with source citations from each release. The lockfile preview checks versions only; it doesn’t scan your source code.", "比較升級前後的呼叫範例，並查看各版本的原始碼出處。上方的 lockfile 預覽只用來查版本，不會掃描你的程式碼。")}</p></div>
+      <div class="page-intro" ref={reportImpression}><div class="kicker"><span/> {text("PRO / EXAMPLE REPORT", "PRO / 升級報告範例")}</div><h2 id="report-preview-title" tabIndex={-1}>{text("See exactly what breaks.", "升級後，哪些程式碼需要改？")}</h2><p>{text("Compare call sites before and after an upgrade, with source citations from each release. The lockfile preview checks versions only; it doesn’t scan your source code.", "比較升級前後的呼叫範例，並查看各版本的原始碼出處。上方的 lockfile 預覽只用來查版本，不會掃描你的程式碼。")}</p></div>
       <div class="segmented" role="group" aria-label={text("Upgrade example", "升級範例")}><For each={upgradeIds}>{id => <button type="button" aria-pressed={id === upgrade()} onClick={() => switchExample(id)}>{upgrades[id].label}</button>}</For></div>
       <article class="surface upgrade-card">
         <div class="panel-title studio-command"><GitCompareArrows size={17}/><code>{active().command}</code>

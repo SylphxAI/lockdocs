@@ -83,6 +83,8 @@ body:has(.cookie-panel){padding-bottom:var(--cookie-bar-height,10rem)}
 .sample-diff p{overflow-wrap:anywhere}
 @media(max-width:480px){.upgrade-section .segmented{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}}
 
+.studio-output .pin-actions{margin-block:10px}
+.studio-output #pin-command:focus,.upgrade-section #report-preview-title:focus{outline:2px solid currentColor;outline-offset:3px}
 .studio-command{display:flex;align-items:center;gap:8px}
 .studio-command code{min-width:0;overflow-wrap:anywhere}
 .studio-command .copy-button{margin-inline-start:auto;width:44px;height:44px}

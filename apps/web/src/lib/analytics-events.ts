@@ -37,6 +37,7 @@ export function knownCheckoutSurface(value: unknown): CheckoutSurface | undefine
 
 const entrySurface = { entry_surface: proSurfaces };
 const eventFields = {
+  secure_docs_completed: { completion: ["pin_report_copied"] },
   lockfile_resolved: {
     lockfile_format: formats,
     source_kind: ["sample", "pasted", "file"],

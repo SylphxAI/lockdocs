@@ -2,6 +2,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { A as Link, useLocation } from "@solidjs/router";
 import { ArrowRight, ArrowUpRight, GitCompareArrows, ListTree, Search } from "lucide-solid";
 import { PlaygroundMcp } from "@/components/playground-mcp";
+import { PinReport } from "./pin-report";
 import { StudioInput } from "@/components/studio-input";
 import { PackageText } from "@/components/package-text";
 import { CopyButton } from "@/components/copy-button";
@@ -51,8 +52,11 @@ export function Studio() {
   const [upgrade, setUpgrade] = createSignal<UpgradeId>(initialUpgrade ?? "next");
   const active = createMemo(() => upgrades[upgrade()]);
 
-  function clearInputError() {
-    if (message() === "invalid" || message() === "oversize") setMessage(undefined);
+  const [localReport, setLocalReport] = createSignal(false);
+  function invalidateResults() {
+    setRows([]);
+    setSelected(null);
+    setMessage(undefined);
   }
 
   function resolve(nextFormat: Format, input: string, sourceKind: EventParams<"lockfile_resolved">["source_kind"]) {
@@ -65,6 +69,7 @@ export function Studio() {
       setMessage(input.length > previewLimit ? "oversize" : input.trim() ? "invalid" : "empty");
       return;
     }
+    setLocalReport(sourceKind !== "sample");
     setRows(resolved);
     setSelected(resolved[0] ?? null);
     setFormatUsed(nextFormat);
@@ -82,13 +87,14 @@ export function Studio() {
   return <>
     <div class="studio-grid surface">
       <StudioInput initialFormat={initialFormat} initialInput={initialInput} resolve={resolve}
-        errorId={message() === "invalid" ? parseErrorId : undefined} onEdit={clearInputError}/>
+        errorId={message() === "invalid" ? parseErrorId : undefined} onEdit={invalidateResults}/>
       <section class="studio-output">
         <div class="panel-title"><ListTree size={17}/> {text("Resolved packages", "找到的套件")}
           <span class="panel-count" aria-live="polite">{query().trim()
             ? text(visibleRows().length + " of " + rows().length + " pinned", "符合 " + visibleRows().length + " / " + rows().length + " 個套件")
             : text(rows().length + " pinned", "已鎖定 " + rows().length + " 個套件")}</span>
         </div>
+        <Show when={localReport() && rows().length > 0 && rows()} keyed>{result => <PinReport rows={result} format={formatUsed()}/>}</Show>
         <Show when={rows().length > 5}><div class="package-filter">
           <Search size={16} aria-hidden="true"/>
           <input type="search" aria-label={text("Filter packages", "篩選套件")} placeholder={text("Filter packages…", "篩選套件…")}

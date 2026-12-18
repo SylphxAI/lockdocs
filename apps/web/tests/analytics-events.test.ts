@@ -113,3 +113,10 @@ test("file resolutions allow only the known format, literal source kind, and pin
   assert.equal(behavioralParams("lockfile_resolved", { ...params, source_kind: "upload" }), null);
   assert.equal(behavioralParams("lockfile_resolved", { ...params, lockfile_format: "project-private.txt" }), null);
 });
+
+test("pin report completion allows only a fixed action, never report fields", () => {
+  assert.deepEqual(behavioralParams("secure_docs_completed", {
+    completion: "pin_report_copied", filename: "internal.lock", content: "unpublished", package_count: 7,
+  }), { completion: "pin_report_copied" });
+  assert.equal(behavioralParams("secure_docs_completed", { completion: "clicked" }), null);
+});

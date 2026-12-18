@@ -10,6 +10,7 @@ import type { PurchaseDestinations } from "./cookie-google-analytics";
 
 const CookieContext = createContext<{
   ready: () => boolean;
+  canReportExport: () => boolean;
   trackEvent: TrackEvent;
   beginCheckout: (form: HTMLFormElement, currency: string, surface: CheckoutSurface) => void;
   open: (button: HTMLButtonElement) => void;

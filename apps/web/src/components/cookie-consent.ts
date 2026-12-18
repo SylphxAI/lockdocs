@@ -203,6 +203,13 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
     google.emit("sign_up", params);
   }
 
+  // One confirmed local export per document, including SPA revisits.
+  let reportedExport = false;
+  function canReportExport() {
+    try { return !reportedExport && !unpersistedDenial && purchaseSignalReady(); }
+    catch { return false; }
+  }
+
   const trackEvent: TrackEvent = (event, params, options) => {
     try {
       const saved = syncChoice();
@@ -210,6 +217,11 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
       if ((pricingBuy || options?.requireExplicitConsent) && (unpersistedDenial || (saved !== "analytics_only" && saved !== "granted"))) return false;
       const safe = behavioralParams(event, params);
       if (!safe) return false;
+      if (event === "secure_docs_completed") {
+        if (!canReportExport()) return false;
+        reportedExport = forwardSignal(event, { ...omitSignalAttribution, ...safe }, signalEventId(event));
+        return reportedExport;
+      }
       if (pricingBuy) return forwardSignal(event, { ...omitSignalAttribution, ...safe });
       const sent = forwardSignal(event, safe);
       return google.emit(event, safe) || sent;
@@ -252,7 +264,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
   return {
     initialPrompt: import.meta.env.SSR ? initialCookiePrompt(getRequestEvent()?.request)
       : document.body.dataset.cookiePrompt === "1",
-    configured, protectedByGpc, campaignPolicy, choose, beginCheckout, trackEvent,
+    configured, protectedByGpc, campaignPolicy, choose, beginCheckout, trackEvent, canReportExport,
     ready: () => id() ? google.analyticsAllowed() : settings()?.analytics_storage === "granted" && signalAllowed(),
     adsReady: google.adsReady, purchaseSignalReady, claimPurchase: google.claimPurchase,
   };

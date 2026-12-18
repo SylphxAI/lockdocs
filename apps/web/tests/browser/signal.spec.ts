@@ -524,3 +524,46 @@ for (const mode of ["pre-consent", "GPC"] as const) {
     expect([...requests, ...hits, ...auth.signalBatches, ...auth.rejections]).toEqual([]);
   });
 }
+
+base("only a confirmed local pin export counts, once, without report or campaign data", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { rows, batches } = await signalOnly(page);
+  await page.goto("/playground?utm_source=newsletter");
+  const copy = page.getByRole("button", { name: "Copy all pinned versions" });
+  const resolve = page.getByRole("button", { name: "Resolve versions" });
+  const editor = page.locator("#lockfile");
+  const sample = await editor.inputValue();
+  const completed = () => rows("secure_docs_completed").map(row => row.properties);
+  await expect(copy).toHaveCount(0);
+  await page.locator('.studio-input input[type="file"]').setInputFiles({
+    name: "internal-fixture.txt", mimeType: "text/plain", buffer: Buffer.from('{"packages":{"node_modules/hidden-fixture":{"version":"1.2.3"}}}'),
+  });
+  await copy.click();
+  await expect(page.getByText("Report copied", { exact: true })).toBeVisible();
+  await settings(page).getByRole("button", { name: "Analytics only", exact: true }).click();
+  await expect.poll(() => rows("page_view").length).toBe(1);
+  await editor.fill(sample + " ");
+  await expect(copy).toHaveCount(0);
+  await resolve.click();
+  await copy.click();
+  await expect(page.getByText("Report copied", { exact: true })).toBeVisible();
+  await editor.fill('{"packages":{"node_modules/hidden-fixture":{"version":"1.2.3"}}}');
+  await resolve.click();
+  await page.evaluate(() => Object.defineProperty(navigator.clipboard, "writeText", {
+    configurable: true, value: () => Promise.reject(new Error("denied")),
+  }));
+  await copy.click();
+  await expect(page.getByText("Allow clipboard access and try again.")).toBeVisible();
+  expect(completed()).toEqual([]);
+  await page.evaluate(() => Reflect.deleteProperty(navigator.clipboard, "writeText"));
+  await copy.click();
+  await expect.poll(completed).toEqual([{ completion: "pin_report_copied" }]);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Pinned versions\nnpm:hidden-fixture@1.2.3 (release)");
+  await resolve.click();
+  await copy.click();
+  await expect(page.getByText("Report copied", { exact: true })).toBeVisible();
+  await resolve.click();
+  await expect.poll(() => rows("lockfile_resolved").length).toBe(4);
+  expect(completed()).toHaveLength(1);
+  expect(JSON.stringify(batches)).not.toMatch(/hidden-fixture|internal-fixture/);
+});

@@ -148,3 +148,12 @@ body:has(.cookie-panel){padding-bottom:var(--cookie-bar-height,10rem)}
 .package-filter input{display:block;width:100%;min-height:40px;padding:6px 10px 6px 34px;border:1px solid var(--strong);border-radius:6px;background:var(--canvas);color:var(--ink);font:500 14px var(--sans)}
 .package-filter input::placeholder{color:var(--dim)}
 @media(pointer:coarse){.studio-input .input-tools>*:not([hidden]),.package-filter input{min-height:44px}.studio-input textarea,.package-filter input,.docs-search input{font-size:16px}}
+
+/* Give the measured consent bar room without shrinking sign-in targets. */
+body:has(.cookie-panel) .content-section:has(.sign-in-card),
+body:has(.cookie-panel) .pricing-section{padding-top:clamp(10px,calc(100dvh - var(--cookie-bar-height,55px) - 50rem),32px)}
+body:has(.cookie-panel) .sign-in-card{padding-block:12px;line-height:1.35}
+body:has(.cookie-panel) .sign-in-card h1{margin-block:6px 8px}
+body:has(.cookie-panel) .purchase-resume{margin-bottom:10px;padding-block:8px;gap:2px}
+body:has(.cookie-panel) .unified-auth{gap:6px}
+body:has(.cookie-panel) .pricing-section .check-list{margin-block:10px;gap:4px}

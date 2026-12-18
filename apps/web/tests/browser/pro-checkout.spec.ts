@@ -21,7 +21,9 @@ for (const colorScheme of ["light", "dark"] as const) {
         : "£99 billed upfront, tax included. Renews annually unless you cancel in Account.");
       await expect(card.locator("#checkout-terms")).toBeVisible();
       await page.locator(".currency-picker").getByText("HKD").click();
-      await expect(checkout).toHaveAccessibleDescription(/HK$938/);
+      await expect(checkout).toHaveAccessibleDescription(zh
+        ? "年費 HK$938，一次付清，已含稅。每年自動續訂，可在帳戶中取消續訂。"
+        : "HK$938 billed upfront, tax included. Renews annually unless you cancel in Account.");
       await expect(card.locator('input[name="currency"]')).toHaveValue("HKD");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
       expect(auth.checkouts).toEqual([]);

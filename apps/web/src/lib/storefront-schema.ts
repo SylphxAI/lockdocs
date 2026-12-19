@@ -1,3 +1,4 @@
+import { pageLocale } from "./locales";
 import { canonicalOrigin } from "./indexing";
 import { proPrice } from "./analytics-events";
 
@@ -35,5 +36,5 @@ export const lockdocsSoftware = {
 } as const;
 
 export function lockdocsApplication(url: string, offers: Record<string, unknown>[]) {
-  return { "@context": "https://schema.org", ...lockdocsSoftware, url, offers };
+  return { "@context": "https://schema.org", ...lockdocsSoftware, url, inLanguage: pageLocale(new URL(url).pathname), offers };
 }

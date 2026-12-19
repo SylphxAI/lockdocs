@@ -71,7 +71,7 @@ test("SSR publishes a single annual Pro offer without campaign data", async ({ r
   const origin = "https://lockdocs.sylphx.com";
   expect(scripts).toEqual([{
     "@context": "https://schema.org", "@type": "SoftwareApplication", "@id": origin + "/#lockdocs",
-    name: "Lockdocs", url: origin + "/pro", applicationCategory: "DeveloperApplication", operatingSystem: "Linux, macOS, Windows",
+    name: "Lockdocs", inLanguage: "en", url: origin + "/pro", applicationCategory: "DeveloperApplication", operatingSystem: "Linux, macOS, Windows",
     offers: [{ "@type": "Offer", name: "Lockdocs Pro", description: expect.stringMatching(/lockdocs upgrade.*private package registries/),
       url: origin + "/pricing", price: 120, priceCurrency: "USD",
       priceSpecification: { "@type": "UnitPriceSpecification", price: 120, priceCurrency: "USD", billingDuration: "P1Y", valueAddedTaxIncluded: true },

@@ -1,3 +1,5 @@
+import { copy } from "@/lib/messages";
+import { expanded } from "@/lib/locales";
 import { localizedPath, type Locale } from "./locales";
 
 export function proProofPaths(locale: Locale) {
@@ -9,6 +11,14 @@ export function proProofPaths(locale: Locale) {
 }
 
 export function pricingFaq(locale: Locale, annual: string, carryCampaign = (href: string) => href) {
+  if (expanded(locale)) {
+    const t = copy[locale];
+    return [
+      { question: t.Cost, answer: annual + t["/yr"] + " · " + t["Billed annually upfront · Tax included"] },
+      { question: t.FreeQ, answer: t.FreeA }, { question: t.Includes, answer: t.ProA },
+      { question: t.Offline, answer: t.Local }, { question: t["Manage Pro"], answer: t.Renew + " " + t.Cancel },
+    ];
+  }
   const en = locale === "en";
   const paths = proProofPaths(locale);
   return [

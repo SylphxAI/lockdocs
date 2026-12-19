@@ -1,5 +1,5 @@
 import { createMemo, For } from "solid-js";
-import { pageLinks } from "@/lib/locales";
+import { pageLinks, pageLocale, ogLocale } from "@/lib/locales";
 import { Link, Meta, Title } from "@solidjs/meta";
 import { useLocation } from "@solidjs/router";
 import { canonicalOrigin } from "@/lib/indexing";
@@ -18,6 +18,7 @@ export function PageMeta(props: {title: string; description: string; unlisted?: 
             <Link rel="alternate" hreflang={alternate.locale} href={alternate.href}/>
           }</For>
           <Meta property="og:type" content="website"/>
+<Meta property="og:locale" content={ogLocale[pageLocale(location.pathname)]}/>
           <Meta property="og:url" content={links().canonical}/>
           <Meta property="og:title" content={props.title}/>
           <Meta property="og:description" content={props.description}/>

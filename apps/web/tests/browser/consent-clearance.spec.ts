@@ -3,7 +3,7 @@ import { test } from "./auth-fixture";
 
 test.use({ billing: true });
 for (const colorScheme of ["light", "dark"] as const) {
-  for (const path of ["/pricing", "/zh-TW/pricing"]) {
+  for (const path of ["/pricing", "/zh-TW/pricing", "/de/pricing", "/fr/pricing", "/es/pricing", "/ja/pricing", "/ko/pricing", "/pt-BR/pricing", "/it/pricing", "/zh-CN/pricing"]) {
     test(path + " fresh consent leaves sign-in reachable in " + colorScheme, async ({ page, auth }) => {
       auth.methods.passkey = true;
       auth.methods.email_otp = true;

@@ -1,3 +1,4 @@
+import { locales } from "./locales";
 import catalogue from "../../../../config/money-catalogue.json";
 import { formats } from "./lockfile-formats";
 
@@ -50,7 +51,7 @@ const eventFields = {
   paywall_view: entrySurface,
   pro_cta_clicked: { entry_surface: [...checkoutEntrySurfaces.filter(surface => surface !== pricingCheckoutSurface),
     "pricing_proof_upgrade_report", "pricing_proof_private_sources"] },
-  pricing_buy_clicked: { entry_surface: checkoutEntrySurfaces, currency: billingCurrencies, locale: ["en", "zh-TW"] },
+  pricing_buy_clicked: { entry_surface: checkoutEntrySurfaces, currency: billingCurrencies, locale: locales },
   upgrade_preview_switched: { example_id: ["next", "pydantic", "zod", "react"] },
   cli_authorized: { entry_surface: ["cli_authorize"] },
 } as const;

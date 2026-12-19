@@ -1,3 +1,7 @@
+import { expanded, pageLocale } from "@/lib/locales";
+import { RegionalOverview } from "@/components/regional";
+import Pricing from "./pricing";
+import Playground from "./playground";
 import { A, Navigate, useLocation } from "@solidjs/router";
 import { HttpStatusCode } from "@solidjs/start";
 import { createMemo, Show } from "solid-js";
@@ -36,6 +40,20 @@ function customAnchors() {
   });
 }
 export default function Article() {
+  const location = useLocation();
+  const { locale } = useSiteLanguage();
+  return <Show when={expanded(locale()) && pagePath(location.pathname)} keyed fallback={<ArticleBody/>}>
+    {pathname => {
+      const language = pageLocale(pathname);
+      if (!expanded(language)) return null;
+      const path = localizedPath(pathname, "en");
+      if (path === "/pricing") return <Pricing/>;
+      if (path === "/playground") return <Playground/>;
+      return <RegionalOverview language={language} docs={path === "/docs"}/>;
+    }}
+  </Show>;
+}
+function ArticleBody() {
   const location = useLocation();
   const { locale, text, href, carryCampaign } = useSiteLanguage();
   const surface = () => articleSurface(pagePath(location.pathname));

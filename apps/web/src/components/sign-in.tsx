@@ -1,5 +1,7 @@
+import { authCopy } from "@/lib/sign-in-copy";
+import { expanded } from "@/lib/locales";
 import { createEffect, createSignal, onCleanup, onMount, Show, untrack } from "solid-js";
-import { signInMessages } from "@sylphx/auth-solid";
+
 import { Fingerprint } from "lucide-solid";
 import type { SignInMethod } from "@/lib/auth";
 import { requestPasskey, supportsPasskeys } from "@/lib/passkey-client";
@@ -25,14 +27,16 @@ function GitHubMark() {
 /** Server-rendered from `initial`, so the form keeps its place when the page hydrates. */
 export function SignIn(props: { next: string; initial: Options | null }) {
   const { locale, text } = useSiteLanguage();
-  const messages = () => locale() === "en" ? signInMessages.en : signInMessages["zh-Hant"];
+  const messages = () => authCopy(locale());
+  const regional = () => expanded(locale());
+
   const errors = {
-    options: () => text("Couldn’t load sign-in options. Try again.", "無法載入登入選項，請重試。"),
-    passkey: () => text("Passkey sign-in didn’t finish. Try again or choose another method.", "未能使用通行金鑰登入，請重試或改用其他方式。"),
-    rate: () => text("Too many attempts. Wait a moment and try again.", "嘗試次數過多，請稍候再試。"),
-    verify: () => text("Couldn’t verify that code. Check it or request a new one.", "無法驗證這組驗證碼，請確認後再試，或要求重寄。"),
-    send: () => text("Couldn’t send a code. Try again or choose another method.", "無法寄出驗證碼，請重試或改用其他登入方式。"),
-    connection: () => text("Sign-in couldn’t connect. Try again.", "登入時無法連線，請重試。"),
+    options: () => regional() ? messages().errors.unavailable : text("Couldn’t load sign-in options. Try again.", "無法載入登入選項，請重試。"),
+    passkey: () => regional() ? messages().errors.signin : text("Passkey sign-in didn’t finish. Try again or choose another method.", "未能使用通行金鑰登入，請重試或改用其他方式。"),
+    rate: () => regional() ? messages().errors.try_later : text("Too many attempts. Wait a moment and try again.", "嘗試次數過多，請稍候再試。"),
+    verify: () => regional() ? messages().errors.invalid_code : text("Couldn’t verify that code. Check it or request a new one.", "無法驗證這組驗證碼，請確認後再試，或要求重寄。"),
+    send: () => regional() ? messages().errors.unavailable : text("Couldn’t send a code. Try again or choose another method.", "無法寄出驗證碼，請重試或改用其他登入方式。"),
+    connection: () => regional() ? messages().errors.unavailable : text("Sign-in couldn’t connect. Try again.", "登入時無法連線，請重試。"),
   };
   // The first render uses the server's answer; a retry replaces it.
   const initial = untrack(() => usable(props.initial));
@@ -190,7 +194,7 @@ export function SignIn(props: { next: string; initial: Options | null }) {
   const lastUsed = (method: SignInMethod) => <Show when={options()?.lastUsed === method}><span class="last-used">{messages().lastUsed}</span></Show>;
   const PasskeyButton = () => <Show when={passkeys()}>
     <button class="button quiet auth-button auth-passkey" type="button" onClick={explicitPasskey} disabled={!mounted() || Boolean(pending())}>
-      <Fingerprint size={18}/>{pending() === "passkey" ? text("Waiting for passkey…", "正在等待通行金鑰…") : text("Continue with a passkey", "使用通行金鑰登入")}{lastUsed("passkey")}
+      <Fingerprint size={18}/>{pending() === "passkey" ? regional() ? messages().waitingPasskey : text("Waiting for passkey…", "正在等待通行金鑰…") : regional() ? messages().usePasskey : text("Continue with a passkey", "使用通行金鑰登入")}{lastUsed("passkey")}
     </button>
   </Show>;
   const providerHref = (provider: "google" | "github") => "/api/auth/" + provider + "?" + new URLSearchParams({ next: props.next });
@@ -199,11 +203,11 @@ export function SignIn(props: { next: string; initial: Options | null }) {
     <Show when={!loading()} fallback={<p class="quiet" role="status">{messages().loading}</p>}>
       <Show when={options()} fallback={<button class="button secondary auth-button" type="button" onClick={loadOptions}>{messages().retry}</button>}>
         <Show when={step() === "email"} fallback={<>
-          <h2 class="proof-heading" tabIndex={-1} ref={proofHeading}>{caps()?.email_otp ? text("Check your email", "查看電子郵件") : text("Choose a sign-in method", "選擇登入方式")}</h2>
+          <h2 class="proof-heading" tabIndex={-1} ref={proofHeading}>{caps()?.email_otp ? regional() ? messages().checkInbox : text("Check your email", "查看電子郵件") : regional() ? messages().chooseMethod : text("Choose a sign-in method", "選擇登入方式")}</h2>
           <Show when={caps()?.email_otp}>
             <Show when={sent()} fallback={
-              <Show when={pending() !== "send"} fallback={<p role="status" class="quiet">{text("Requesting a code…", "正在要求寄送驗證碼…")}</p>}>
-                <button type="button" class="button secondary auth-button" disabled={Boolean(pending())} onClick={() => void submitProof("send")}>{text("Send me a code", "寄送驗證碼")}</button>
+              <Show when={pending() !== "send"} fallback={<p role="status" class="quiet">{regional() ? messages().sendingCode : text("Requesting a code…", "正在要求寄送驗證碼…")}</p>}>
+                <button type="button" class="button secondary auth-button" disabled={Boolean(pending())} onClick={() => void submitProof("send")}>{regional() ? messages().emailCodeAction : text("Send me a code", "寄送驗證碼")}</button>
               </Show>
             }>
               <p class="quiet">{text("Sent to ", "已寄送至 ")}<strong>{mask(email())}</strong></p>
@@ -212,18 +216,18 @@ export function SignIn(props: { next: string; initial: Options | null }) {
                 <input id="signin-code" ref={codeField} name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" value={code()} required
                   readOnly={Boolean(pending())} onInput={event => enterCode(event.currentTarget, event.currentTarget.value)}
                   onPaste={event => { if (pending()) return; event.preventDefault(); enterCode(event.currentTarget, event.clipboardData?.getData("text") ?? ""); }}/>
-                <button class="button primary auth-button" type="submit" disabled={code().length !== 6 || Boolean(pending())}>{pending() === "verify" ? text("Verifying…", "驗證中…") : messages().verifyCode}</button>
+                <button class="button primary auth-button" type="submit" disabled={code().length !== 6 || Boolean(pending())}>{pending() === "verify" ? regional() ? messages().checkingCode : text("Verifying…", "驗證中…") : messages().verifyCode}</button>
               </form>
-              <button class="auth-text-button" type="button" disabled={Boolean(pending()) || cooldown() > 0} onClick={() => void submitProof("send")}>{cooldown() ? text("Resend in " + cooldown() + "s", cooldown() + " 秒後可重寄") : messages().resendCode}</button>
+              <button class="auth-text-button" type="button" disabled={Boolean(pending()) || cooldown() > 0} onClick={() => void submitProof("send")}>{cooldown() ? regional() ? messages().resendIn(cooldown() + "s") : text("Resend in " + cooldown() + "s", cooldown() + " 秒後可重寄") : messages().resendCode}</button>
             </Show>
           </Show>
           <PasskeyButton/>
-          <button class="auth-text-button" type="button" disabled={Boolean(pending())} onClick={changeEmail}>{text("Use a different email", "改用其他電子郵件地址")}</button>
+          <button class="auth-text-button" type="button" disabled={Boolean(pending())} onClick={changeEmail}>{regional() ? messages().changeEmail : text("Use a different email", "改用其他電子郵件地址")}</button>
         </>}>
           <Show when={caps()?.google || caps()?.github}>
             <div class="auth-providers">
-              <Show when={caps()?.google}><a rel="external" class="button outline auth-button" href={providerHref("google")}><GoogleMark/> {text("Continue with Google", "使用 Google 登入")} {lastUsed("google")}</a></Show>
-              <Show when={caps()?.github}><a rel="external" class="button outline auth-button" href={providerHref("github")}><GitHubMark/> {text("Continue with GitHub", "使用 GitHub 登入")} {lastUsed("github")}</a></Show>
+              <Show when={caps()?.google}><a rel="external" class="button outline auth-button" href={providerHref("google")}><GoogleMark/> {regional() ? messages().continueProvider("Google") : text("Continue with Google", "使用 Google 登入")} {lastUsed("google")}</a></Show>
+              <Show when={caps()?.github}><a rel="external" class="button outline auth-button" href={providerHref("github")}><GitHubMark/> {regional() ? messages().continueProvider("GitHub") : text("Continue with GitHub", "使用 GitHub 登入")} {lastUsed("github")}</a></Show>
             </div>
           </Show>
           <Show when={caps()?.email_otp || passkeys()}>

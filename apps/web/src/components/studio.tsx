@@ -1,3 +1,5 @@
+import { copy } from "@/lib/messages";
+import { expanded, type ExpansionLocale } from "@/lib/locales";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { A as Link, useLocation } from "@solidjs/router";
 import { ArrowRight, ArrowUpRight, GitCompareArrows, ListTree, Search } from "lucide-solid";
@@ -26,7 +28,9 @@ export function Studio() {
   const initialInput = sample?.input ?? samples[initialFormat];
   const initialRows = resolveLockfile(initialFormat, initialInput);
   const initialSelection = initialRows.find(row => row.name + "@" + row.version === sample?.pin);
-  const { proHref, text } = useSiteLanguage();
+  const { proHref, text, locale } = useSiteLanguage();
+  const regional = () => expanded(locale());
+  const t = () => copy[locale() as ExpansionLocale];
   const { trackEvent } = useCookieSettings();
   const upgradeImpression = useProImpression("playground_upgrade_cta");
   const reportImpression = useProImpression("playground_report_preview");
@@ -95,7 +99,7 @@ export function Studio() {
         errorId={message() === "invalid" ? parseErrorId : undefined} onEdit={invalidateResults}/>
       <section class="studio-output">
         <div class="panel-title"><ListTree size={17}/> {text("Resolved packages", "找到的套件")}
-          <span class="panel-count" aria-live="polite">{query().trim()
+          <span class="panel-count" aria-live="polite">{regional() ? visibleRows().length + " / " + rows().length : query().trim()
             ? text(visibleRows().length + " of " + rows().length + " pinned", "符合 " + visibleRows().length + " / " + rows().length + " 個套件")
             : text(rows().length + " pinned", "已鎖定 " + rows().length + " 個套件")}</span>
         </div>
@@ -111,7 +115,7 @@ export function Studio() {
           <input type="search" aria-label={text("Filter packages", "篩選套件")} placeholder={text("Filter packages…", "篩選套件…")}
             value={query()} onInput={event => updateQuery(event.currentTarget.value)}/>
         </div></Show>
-        <Show when={message()}>{kind => <p class="notice" role="status" id={kind() === "invalid" ? parseErrorId : undefined}>{kind() === "empty"
+        <Show when={message()}>{kind => <p class="notice" role="status" id={kind() === "invalid" ? parseErrorId : undefined}>{regional() ? t().Invalid : kind() === "empty"
           ? text("No exact package versions found in this input. Try a pinned sample.", "找不到指定確切版本的套件。可以先載入範例試試看。")
           : text("Couldn’t parse this input. Check the selected format and use a valid lockfile under 400,000 characters.", "無法讀取這份 lockfile。請確認選對格式，檔案內容正確，且不超過 40 萬個字元。")}</p>}</Show>
         <Show when={query().trim() && !visibleRows().length}>
@@ -126,10 +130,10 @@ export function Studio() {
           return <div class="inspect">
           <div class="plan-label">{excerpt || citation ? text("Bundled citation preview", "內建引用範例") : text("No bundled citation", "沒有內建引用")}</div><h3><PackageText text={item.name + "@" + item.version}/></h3>
           <p class="quiet">{text("Pinned in ", "版本鎖定於 ")}<code>{formatUsed()}</code>{item.source === "git" && text(" · Git source", " · 來源為 Git")}{text(".", "。")}</p>
-          <Show when={excerpt} fallback={<>{citation ? <p class="citation"><PackageText text={citation ?? ""}/></p> : <p class="quiet">{text("No bundled citation for this version. Run the CLI in your project to search the installed files.", "此版本沒有內建的引用範例。請在專案中執行 CLI，搜尋已安裝的檔案。")}</p>}</>}>
+          <Show when={excerpt} fallback={<>{citation ? <p class="citation"><PackageText text={citation ?? ""}/></p> : <p class="quiet">{regional() ? t().Lookup : text("No bundled citation for this version. Run the CLI in your project to search the installed files.", "此版本沒有內建的引用範例。請在專案中執行 CLI，搜尋已安裝的檔案。")}</p>}</>}>
             {excerpt => <><pre class="sample-source"><code>{excerpt().code}</code></pre><a class="doc-source" href={excerpt().url}>{excerpt().cite} <ArrowUpRight size={14}/></a></>}
           </Show>
-          <p class="quiet">{text(
+          <p class="quiet">{regional() ? t().Setup : text(
             "Run from your project root after installing its dependencies. Use Node.js 18+; npx may download Lockdocs before the offline query.",
             "請先安裝專案的相依套件，再到專案根目錄執行。需使用 Node.js 18 以上；離線查詢前，npx 可能需要先下載 Lockdocs。",
           )} <Link href="/guide#install-lockdocs" class="underline underline-offset-2">{text("CLI install options", "CLI 安裝方式（英文）")}</Link></p>
@@ -143,11 +147,14 @@ export function Studio() {
     <section class="surface upgrade-cta" aria-labelledby="pro-upgrade-preview" ref={upgradeImpression}>
       <div>
         <h2 id="pro-upgrade-preview">{text("Pro Upgrade Preview", "Pro 升級預覽")}</h2>
-        <p>{text("Free resolves the exact versions in your lockfile. In your project, Pro Upgrade Reports show which call sites an upgrade affects, with citations. Pro also includes docs for private packages.", "免費版可查出 lockfile 裡的確切版本。Pro 升級報告會找出專案中受升級影響的呼叫位置，並附上原始碼出處。Pro 也能查閱私有套件的文件。")}</p>
+        <p>{regional() ? t().ProA : text("Free resolves the exact versions in your lockfile. In your project, Pro Upgrade Reports show which call sites an upgrade affects, with citations. Pro also includes docs for private packages.", "免費版可查出 lockfile 裡的確切版本。Pro 升級報告會找出專案中受升級影響的呼叫位置，並附上原始碼出處。Pro 也能查閱私有套件的文件。")}</p>
       </div>
       <Link href={proHref("playground_upgrade_cta")} class="button secondary small" onClick={() => trackEvent("pro_cta_clicked", { entry_surface: "playground_upgrade_cta" })}>{text("See Pro plans", "查看 Pro 方案")} <ArrowRight size={16}/></Link>
     </section>
-    <PlaygroundMcp/>
+    {regional() ? <section id="upgrade" class="upgrade-section"><h2 id="report-preview-title" tabIndex={-1}>{t().Upgrade}</h2>
+      <div class="segmented"><For each={upgradeIds}>{id => <button type="button" aria-pressed={id === upgrade()} onClick={() => switchExample(id)}>{upgrades[id].label}</button>}</For></div>
+      <div class="sample-diff"><div><pre>- {active().before}</pre><p><PackageText text={active().oldSource}/></p></div><div><pre>+ {active().after}</pre><p><PackageText text={active().newSource}/></p></div></div>
+      <a class="doc-source" href={active().guideUrl}>{active().label} (EN)</a></section> : <><PlaygroundMcp/>
     <section class="upgrade-section" id="upgrade" aria-labelledby="report-preview-title">
       <div class="page-intro" ref={reportImpression}><div class="kicker"><span/> {text("PRO / EXAMPLE REPORT", "PRO / 升級報告範例")}</div><h2 id="report-preview-title" tabIndex={-1}>{text("See exactly what breaks.", "升級後，哪些程式碼需要改？")}</h2><p>{text("Compare call sites before and after an upgrade, with source citations from each release. The lockfile preview checks versions only; it doesn’t scan your source code.", "比較升級前後的呼叫範例，並查看各版本的原始碼出處。上方的 lockfile 預覽只用來查版本，不會掃描你的程式碼。")}</p></div>
       <div class="segmented" role="group" aria-label={text("Upgrade example", "升級範例")}><For each={upgradeIds}>{id => <button type="button" aria-pressed={id === upgrade()} onClick={() => switchExample(id)}>{upgrades[id].label}</button>}</For></div>
@@ -161,6 +168,6 @@ export function Studio() {
         </div>
       </article>
       <Link href={proHref("playground_report_preview")} class="doc-source" onClick={() => trackEvent("pro_cta_clicked", { entry_surface: "playground_report_preview" })}>{text("Get full reports with Pro", "用 Pro 取得完整升級報告")} <ArrowRight size={14}/></Link>
-    </section>
+    </section></>}
   </>;
 }

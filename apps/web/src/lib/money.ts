@@ -1,3 +1,4 @@
+import { isLocale, isPricingPath, pagePath, type Locale } from "./locales";
 import catalogue from "../../../../config/money-catalogue.json";
 import { createHash } from "node:crypto";
 import {
@@ -76,12 +77,13 @@ export async function checkout(request: Request, locals?: unknown) {
   if (!cfg) return privateJson({ error: "billing_unavailable" }, 503);
   if (!sameOrigin(request, cfg.origin)) return privateJson({ error: "invalid_origin" }, 403);
   const session = await getSession(request);
-  if (!session) return privateRedirect(new URL(signInHref("/pricing"), cfg.origin));
-
+  if (!session && !request.body) return privateRedirect(new URL(signInHref("/pricing"), cfg.origin));
   const contentType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
   if (contentType !== "application/x-www-form-urlencoded" && contentType !== "multipart/form-data") {
     return privateJson({ error: "invalid_currency" }, 400);
   }
+  let explicitLocale = false;
+  let locale: Locale = "en";
   let currency: FormDataEntryValue | null;
   let surface: CheckoutSurface = pricingCheckoutSurface;
   const ga = measurementId();
@@ -92,6 +94,8 @@ export async function checkout(request: Request, locals?: unknown) {
   let intent: string | undefined;
   try {
     const form = await request.formData();
+    const selected = form.getAll("locale");
+    if (selected.length === 1 && isLocale(selected[0])) { locale = selected[0]; explicitLocale = true; }
     currency = form.getAll("currency").length === 1 ? form.get("currency") : null;
     // Optional: a missing, duplicate or malformed intent (a stale page or no-JS submit) checks out without a key.
     const intents = form.getAll(checkoutIntentField);
@@ -111,7 +115,7 @@ export async function checkout(request: Request, locals?: unknown) {
     if (touch === undefined && privacy.storedChoice === "granted" &&
         resolveEffectiveConsent(privacy, request.headers).ad_storage === "granted") {
       const ref = URL.parse(request.headers.get("referer") ?? "");
-      if (ref?.origin === cfg.origin && /^\/(?:zh-TW\/)?pricing\/?$/.test(ref.pathname)) attribution = parseSignalAttribution(ref);
+      if (ref?.origin === cfg.origin && isPricingPath(pagePath(ref.pathname))) attribution = parseSignalAttribution(ref);
     }
     if ((ga || signalEnabled) && resolveEffectiveConsent(privacy, request.headers).analytics_storage === "granted" &&
         !duplicates.length && typeof touch === "string" && touch.length <= 4096) {
@@ -123,9 +127,10 @@ export async function checkout(request: Request, locals?: unknown) {
   if (typeof currency !== "string" || !Object.hasOwn(cfg.price.unit_amounts, currency)) {
     return privateJson({ error: "invalid_currency" }, 400);
   }
+  if (!session) return privateRedirect(new URL(signInHref(pricingPath(currency, surface, locale)), cfg.origin));
   if (!isVerifiedSession(session)) return privateJson({ error: "authentication_required" }, 401);
-  const backToPricing = new URL(pricingPath(currency, surface), cfg.origin);
-  const idempotency = intent ? { "idempotency-key": checkoutKey(cfg.price.key, session.id, currency, surface, intent) } : undefined;
+  const backToPricing = new URL(pricingPath(currency, surface, locale), cfg.origin);
+  const idempotency = intent ? { "idempotency-key": checkoutKey(cfg.price.key, session.id, currency, locale === "en" ? surface : locale + ":" + surface, intent) } : undefined;
   try {
     const response = await providerFetch(resource(cfg, "checkout_sessions", false), {
       method: "POST",
@@ -136,7 +141,7 @@ export async function checkout(request: Request, locals?: unknown) {
         currency_code: currency,
         metadata: { entry_surface: surface, ...liveOpsMetadata(locals,
           resolveEffectiveConsent(privacy, request.headers).analytics_storage === "granted") },
-        success_url: new URL("/dashboard?billing=return&session_id={CHECKOUT_SESSION_ID}", cfg.origin).href,
+        success_url: new URL("/dashboard?billing=return&session_id={CHECKOUT_SESSION_ID}" + (!explicitLocale || (locale === "en" && currency === "USD") ? "" : "&lang=" + locale + "&currency=" + currency), cfg.origin).href,
         cancel_url: backToPricing.href,
         consent_collection: { terms_required: true, terms_text: cfg.termsText, terms_version: cfg.termsVersion },
       }),

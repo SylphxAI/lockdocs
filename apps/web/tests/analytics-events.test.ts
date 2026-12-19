@@ -87,7 +87,7 @@ test("pricing buy intent permits only a known origin, currency and locale", () =
     ...params, next: "/pricing?token=private", email: "fixture@example.test", utm_content: "query text", gclid: "test-click-id",
   }), params);
   for (const invalid of [{ entry_surface: "pricing_proof_upgrade_report" }, { entry_surface: ["article_pro"] },
-    { currency: "JPY" }, { locale: "fr" }, { locale: undefined }]) {
+    { currency: "JPY" }, { locale: "xx" }, { locale: undefined }]) {
     assert.equal(behavioralParams("pricing_buy_clicked", { ...params, ...invalid }), null);
   }
 });

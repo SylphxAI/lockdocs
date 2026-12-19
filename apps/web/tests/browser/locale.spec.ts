@@ -14,7 +14,7 @@ test("SSR head contains reciprocal alternatives, a self-canonical and the defaul
       expect(html).toContain('<html lang="' + locale + '">');
       const head = html.slice(0, html.indexOf("</head>"));
       expect(canonicalLinks(head), route).toEqual([origin + route]);
-      expect(alternateLinks(head), route).toEqual([["en", origin + english], ["zh-TW", origin + chinese], ["x-default", origin + english]]);
+      expect(alternateLinks(head), route).toEqual([["en", origin + english], ...["es", "fr", "de", "it", "pt-BR", "ja", "ko", "zh-TW", "zh-CN"].map(lang => [lang, origin + "/" + lang + (english === "/" ? "" : english)]), ["x-default", origin + english]]);
     }
   }
   const englishOnly = await (await request.get("/guide/setup")).text();

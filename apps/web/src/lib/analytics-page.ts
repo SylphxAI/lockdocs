@@ -1,3 +1,5 @@
+import { expanded, locales, localizedPath } from "./locales";
+import { copy } from "./messages";
 import { docPages } from "./docs";
 import { context7AlternativePath, editorGuidePath, nextCookiesRecipePath } from "./editorial-routes";
 
@@ -21,6 +23,13 @@ const titles = new Map<string, string>([
   [nextCookiesRecipePath, "Next.js 15 made cookies() async: fix cookies().get() · Lockdocs"],
   ...docPages.map(({ route, title }): [string, string] => [route, title + " · Lockdocs"]),
 ]);
+
+for (const language of locales.filter(expanded)) {
+  const t = copy[language];
+  for (const [path, name] of [["/", t.Home], ["/docs", t.Docs], ["/pricing", t.Pricing], ["/playground", t.Play]]) {
+    titles.set(localizedPath(path, language), name + " · Lockdocs");
+  }
+}
 
 function publicPage(raw: string, origin: string) {
   if (!raw) return null;

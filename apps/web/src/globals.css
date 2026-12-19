@@ -157,3 +157,17 @@ body:has(.cookie-panel) .sign-in-card h1{margin-block:6px 8px}
 body:has(.cookie-panel) .purchase-resume{margin-bottom:10px;padding-block:8px;gap:2px}
 body:has(.cookie-panel) .unified-auth{gap:6px}
 body:has(.cookie-panel) .pricing-section .check-list{margin-block:10px;gap:4px}
+.locale-picker{color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;max-width:100px;height:36px;font:inherit;font-size:13px}
+.regional pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.regional .plan-grid{margin-block:2rem}
+@media(max-width:900px){.header-tools{gap:8px}.locale-picker{max-width:74px}.header-inner{column-gap:12px}}
+@media(max-width:660px){.header-tools .repo-link{display:none}.header-tools{gap:6px}.locale-picker{max-width:64px}.header-inner{column-gap:4px}.main-nav{gap:14px}}
+html:not(:lang(en)):not(:lang(zh-TW)) .button{white-space:normal;height:auto;text-align:center}
+html:not(:lang(en)):not(:lang(zh-TW)) .plan, .regional{overflow-wrap:anywhere}
+@media(max-width:660px){
+  html:not(:lang(en)):not(:lang(zh-TW)) body:has(.cookie-panel) .sign-in-card h1{font-size:1.35rem}
+  html:not(:lang(en)):not(:lang(zh-TW)) body:has(.cookie-panel) .sign-in-card>.quiet{margin-block:4px;font-size:.8125rem}
+  html:not(:lang(en)):not(:lang(zh-TW)) body:has(.cookie-panel) .purchase-resume{font-size:.8125rem;line-height:1.25;padding-block:5px}
+  html:not(:lang(en)):not(:lang(zh-TW)) body:has(.cookie-panel) .sign-in-card>.plan-label{display:none}
+  html:not(:lang(en)):not(:lang(zh-TW)) .pricing-intro h1{font-size:1.75rem}
+}

@@ -1,11 +1,11 @@
 import { knownCheckoutSurface, pricingCheckoutSurface, proPrice } from "./analytics-events";
-import { defaultLocale, localizedPath, pageLocale, type Locale } from "./locales";
+import { isLocale, isPricingPath, defaultLocale, localizedPath, pageLocale, type Locale } from "./locales";
 
 export function signInLocale(search: string): Locale {
   const params = new URLSearchParams(search);
   const languages = params.getAll("lang");
   const lang = languages[0];
-  if (languages.length === 1 && (lang === "en" || lang === "zh-TW")) return lang;
+  if (languages.length === 1 && isLocale(lang)) return lang;
   const targets = params.getAll("next");
   return pageLocale(validateNext(targets.length === 1 ? targets[0] : null).split("?", 1)[0]);
 }
@@ -39,11 +39,11 @@ export function isCliCode(value: string | null): value is string {
 
 /** Accept only known return pages and the CLI's exact loopback-consent input. */
 export function validateNext(value: string | null): string {
-  if (value === "/dashboard" || value === "/pricing" || value === "/zh-TW/pricing") return value;
+  if (value && (value === "/dashboard" || isPricingPath(value))) return value;
   // Auth accepts only exact, unencoded pricing keys/values, each at most once.
   // Campaign data is not part of the Auth return target.
   const queryIndex = value?.indexOf("?") ?? -1;
-  if (value && queryIndex > 0 && ["/pricing", "/zh-TW/pricing"].includes(value.slice(0, queryIndex))) {
+  if (value && queryIndex > 0 && isPricingPath(value.slice(0, queryIndex))) {
     const query = value.slice(queryIndex + 1);
     const params = new URLSearchParams(query);
     if (!params.size || params.size > 2 || params.toString() !== query) return "/dashboard";

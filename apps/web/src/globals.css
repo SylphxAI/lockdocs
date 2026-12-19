@@ -171,3 +171,9 @@ html:not(:lang(en)):not(:lang(zh-TW)) .plan, .regional{overflow-wrap:anywhere}
   html:not(:lang(en)):not(:lang(zh-TW)) body:has(.cookie-panel) .sign-in-card>.plan-label{display:none}
   html:not(:lang(en)):not(:lang(zh-TW)) .pricing-intro h1{font-size:1.75rem}
 }
+/* Keep the quickstart's dense mix of prose and inline CLI commands on
+   stable metrics even when the network delivers web fonts late. */
+body:has([data-quickstart]){
+  --sans:system-ui,sans-serif;
+  --mono:ui-monospace,monospace;
+}

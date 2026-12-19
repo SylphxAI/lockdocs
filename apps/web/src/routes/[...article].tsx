@@ -65,7 +65,7 @@ function ArticleBody() {
   });
   return <Show when={legacyAliases.get(location.pathname)} fallback={
     <Show when={article()} keyed fallback={<div class="wrap content-section"><HttpStatusCode code={404}/><PageMeta title="Page not found · Lockdocs" description="This Lockdocs page does not exist." unlisted/><h1>Page not found</h1><A href="/docs">Open the docs</A></div>}>
-      {({ page, title, description, schema }) => <div class="wrap docs-layout">
+      {({ page, title, description, schema }) => <div class="wrap docs-layout" data-quickstart={page.route === "/guide" ? "" : undefined}>
         <PageMeta title={title} description={description}/>
         <JsonLd data={schema}/>
         <DocNavigation />

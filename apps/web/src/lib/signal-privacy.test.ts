@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { initialCookiePrompt, signalChoiceCookie } from "./signal-privacy";
+import { initialCookiePrompt, preservedCookieSettingsParams, signalChoiceCookie } from "./signal-privacy";
 
 for (const country of ["US", "JP", "HK", "DE", "UK", "GB", "XX", "DE, US", ""]) {
   test("SSR cookie prompt: " + (country || "missing"), () => {
@@ -16,3 +16,11 @@ for (const country of ["US", "JP", "HK", "DE", "UK", "GB", "XX", "DE, US", ""]) 
     assert.equal(prompt("?cookie_settings=1"), true);
   });
 }
+
+test("preservedCookieSettingsParams keeps currency, entry_surface and billing while dropping cookie_settings and sensitive keys", () => {
+  assert.deepEqual(
+    preservedCookieSettingsParams("?currency=GBP&entry_surface=home_pro_band&billing=unavailable&cookie_settings=1&code=abc&state=xyz&token=t&session_id=s&email=a@b.c"),
+    [["currency", "GBP"], ["entry_surface", "home_pro_band"], ["billing", "unavailable"]],
+  );
+  assert.deepEqual(preservedCookieSettingsParams(""), []);
+});

@@ -56,3 +56,67 @@ test("footer opens settings and a native choice writes once before hydration", a
   expect(posts).toEqual(["POST"]);
   expect(await page.context().cookies()).toContainEqual(expect.objectContaining({ name: "__Host-lockdocs-signal-choice", value: "denied" }));
 });
+
+const localizedCases = [
+  {
+    locale: "en", path: "/pricing", currency: "GBP", price: "£99/yr",
+    settings: "Cookie settings", reject: "Reject optional",
+    notice: "Checkout isn’t available right now. No payment was confirmed here.",
+    signInCta: "Get Lockdocs Pro — £99/yr", google: /Continue with Google/,
+    checkoutCta: "Continue to secure checkout",
+  },
+  {
+    locale: "zh-TW", path: "/zh-TW/pricing", currency: "HKD", price: "HK$938／年",
+    settings: "Cookie 設定", reject: "拒絕選用項目",
+    notice: "目前無法結帳，尚未確認任何付款。",
+    signInCta: "購買 Lockdocs Pro — HK$938／年", google: /Google/,
+    checkoutCta: "繼續安全結帳",
+  },
+] as const;
+
+for (const c of localizedCases) {
+  for (const mode of ["native", "script"] as const) {
+    test("cookie settings preserves " + c.locale + " " + c.currency + ", entry_surface, billing notice and sign-in return (" + mode + ")", async ({ page, auth }) => {
+      const startUrl = auth.origin + c.path + "?currency=" + c.currency + "&entry_surface=home_pro_band&billing=unavailable";
+      const returnUrl = auth.origin + c.path + "?currency=" + c.currency + "&entry_surface=home_pro_band";
+      await page.context().addCookies([{ name: "__Host-lockdocs-signal-choice", value: "analytics_only", url: auth.origin, secure: true }]);
+      const release = mode === "native" ? await delayScripts(page) : () => {};
+      await page.goto(startUrl, { waitUntil: mode === "native" ? "commit" : "load" });
+      await expect(page.locator(".plan-pro .plan-price")).toHaveText(c.price);
+      await expect(page.getByRole("status")).toContainText(c.notice);
+      const footerBtn = page.getByRole("button", { name: c.settings, exact: true });
+      if (mode === "native") {
+        await rawClick(page, footerBtn);
+        await expect(page).toHaveURL(startUrl + "&cookie_settings=1");
+        await expect(page.locator(".plan-pro .plan-price")).toHaveText(c.price);
+        await expect(page.getByRole("status")).toContainText(c.notice);
+        const consentRes = page.waitForResponse(r => r.url().endsWith("/api/consent"));
+        await rawClick(page, page.getByRole("button", { name: c.reject, exact: true }));
+        expect((await consentRes).status()).toBe(303);
+        await expect(page).toHaveURL(startUrl);
+      } else {
+        await footerBtn.click();
+        await expect(page.getByRole("button", { name: c.reject, exact: true })).toBeVisible();
+        await page.getByRole("button", { name: c.reject, exact: true }).click();
+        await expect(page.getByRole("button", { name: c.reject, exact: true })).toHaveCount(0);
+        await expect(page).toHaveURL(startUrl);
+      }
+      await expect(page.locator(".plan-pro .plan-price")).toHaveText(c.price);
+      await expect(page.locator('.currency-picker a[aria-current="page"]')).toHaveText(c.currency);
+      await expect(page.getByRole("status")).toContainText(c.notice);
+      expect(await page.context().cookies()).toContainEqual(expect.objectContaining({ name: "__Host-lockdocs-signal-choice", value: "denied" }));
+      expect(auth.checkouts).toEqual([]);
+      release();
+      await page.waitForLoadState();
+      await page.getByRole("link", { name: c.signInCta }).click();
+      await page.getByRole("link", { name: c.google }).click();
+      await expect(page).toHaveURL(returnUrl);
+      await expect(page.locator(".plan-pro .plan-price")).toHaveText(c.price);
+      await expect(page.locator('.currency-picker a[aria-current="page"]')).toHaveText(c.currency);
+      await expect(page.locator('form[action="/api/billing/checkout"] input[name="currency"]')).toHaveValue(c.currency);
+      await expect(page.locator('form[action="/api/billing/checkout"] input[name="entry_surface"]')).toHaveValue("home_pro_band");
+      await expect(page.getByRole("button", { name: c.checkoutCta })).toBeVisible();
+      expect(auth.checkouts).toEqual([]);
+    });
+  }
+}

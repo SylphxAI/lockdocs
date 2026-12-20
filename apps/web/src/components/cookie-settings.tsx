@@ -1,8 +1,8 @@
-import { createContext, createEffect, createSignal, onCleanup, Show, useContext, type ParentProps } from "solid-js";
+import { createContext, createEffect, createSignal, For, onCleanup, Show, useContext, type ParentProps } from "solid-js";
 import { useLocation } from "@solidjs/router";
 import { CampaignPolicy } from "@/lib/campaign-navigation";
 import type { CheckoutSurface, ProSurface, TrackEvent } from "@/lib/analytics-events";
-import type { StoredChoice } from "@/lib/signal-privacy";
+import { preservedCookieSettingsParams, type StoredChoice } from "@/lib/signal-privacy";
 import { useSiteLanguage } from "@/lib/site-language";
 import { createCookieConsent } from "./cookie-consent";
 import { CookiePanel } from "./cookie-panel";
@@ -72,7 +72,14 @@ export function CookieSettings(props: ParentProps) {
 
   function chooseAndClose(next: StoredChoice) {
     if (!configured()) return false;
-    if (choose(next)) close();
+    if (choose(next)) {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("cookie_settings")) {
+        url.searchParams.delete("cookie_settings");
+        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      }
+      close();
+    }
     return true;
   }
 
@@ -94,6 +101,7 @@ export function CookieSettingsButton() {
     event.preventDefault();
     settings.open(event.submitter);
   }}>
+    <For each={preservedCookieSettingsParams(route.search)}>{([name, value]) => <input type="hidden" name={name} value={value}/>}</For>
     <input type="hidden" name="cookie_settings" value="1"/>
     <button class="footer-cookie" type="submit" aria-controls="cookie-settings">{text("Cookie settings", "Cookie 設定")}</button>
   </form>;

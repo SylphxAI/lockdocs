@@ -31,3 +31,9 @@ export function initialCookiePrompt(request?: Request) {
   return !privacy.storedChoice && !signalRequestGpc(request?.headers) &&
     resolveEffectiveConsent(privacy).analytics_storage === "denied";
 }
+
+const excludedCookieSettingsKeys = new Set(["cookie_settings", "code", "state", "challenge", "token", "session_id", "email"]);
+
+export function preservedCookieSettingsParams(search: string): [string, string][] {
+  return [...new URLSearchParams(search).entries()].filter(([key]) => !excludedCookieSettingsKeys.has(key));
+}

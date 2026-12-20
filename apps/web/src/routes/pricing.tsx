@@ -44,10 +44,14 @@ export default function Pricing() {
   const entitlement = () => details()?.entitlement;
   const checkoutPage: { attempt?: CheckoutAttempt } = {};
   const checkoutScope = () => locale() + ":" + currency() + ":" + entrySurface();
-  const initialIntent = createMemo(() => {
+  let fallbackIntent: { scope: string; intent: string } | undefined;
+  const initialIntent = () => {
+    const scope = checkoutScope();
     const serverIntent = details()?.checkoutIntent;
-    return serverIntent && serverIntent.scope === checkoutScope() ? serverIntent.intent : mintCheckoutIntent();
-  });
+    if (serverIntent && serverIntent.scope === scope) return serverIntent.intent;
+    if (fallbackIntent?.scope !== scope) fallbackIntent = { scope, intent: mintCheckoutIntent() };
+    return fallbackIntent.intent;
+  };
   return <>
     <PageMeta title={regional() ? t().Pricing + " · Lockdocs" : text("Pricing · Lockdocs", "價格 · Lockdocs")} description={regional() ? t().ProA : text("Compare Free and Lockdocs Pro, with tax-inclusive annual pricing in four currencies.", "比較免費版與 Lockdocs Pro。年費已含稅，支援四種付款幣別。")}/>
     <JsonLd data={lockdocsApplication(pricingUrl(), [freeOffer(currency()), proOffer(currency(), canonicalOrigin + pricingPath(currency(), undefined, locale()))])}/>

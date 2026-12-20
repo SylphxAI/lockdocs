@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { checkout } from "../src/lib/money";
-import { attemptIntent, attemptLifetime, checkoutIntent } from "../src/lib/checkout-intent";
+import { checkout, resolveCheckoutIntent } from "../src/lib/money";
+import { attemptIntent, attemptLifetime, checkoutIntent, checkoutRetryCookie } from "../src/lib/checkout-intent";
 
 const app = "https://lockdocs.example.test";
 const identity = "https://identity.example.test";
@@ -156,4 +156,31 @@ test("unavailable or stale browser storage still mints a valid intent that the p
     assert.equal(checkoutIntent(fresh), fresh);
     assert.notEqual(fresh, "a".repeat(64));
   }
+});
+
+test("failed checkout sets a scoped HttpOnly retry cookie for no-JS retries and clears on success", async t => {
+  const { money } = fixture(t);
+  const postCheckout = async (intent: string, currency = "GBP", extraCookie = "") => {
+    const body = new FormData();
+    body.set("currency", currency);
+    body.set("entry_surface", "pricing");
+    body.set("checkout_intent", intent);
+    const headers = { origin: app, "CF-IPCountry": "US", cookie: "__Host-lockdocs-session=identity_org_session_fixture" + (extraCookie ? "; " + extraCookie : "") };
+    return checkout(new Request(app + "/api/billing/checkout", { method: "POST", headers, body }));
+  };
+  money.reply = () => { throw new TypeError("timeout"); };
+  const failed = await postCheckout(intentA, "GBP");
+  assert.equal(failed.status, 303);
+  const setCookie = failed.headers.get("set-cookie") ?? "";
+  assert.match(setCookie, new RegExp("^" + checkoutRetryCookie + "=[^;]+; Max-Age=1800; Path=/; HttpOnly; Secure; SameSite=Lax$"));
+  const cookiePair = setCookie.split(";", 1)[0];
+  const reqWithCookie = new Request(app + "/pricing?currency=GBP&billing=unavailable", { headers: { cookie: cookiePair } });
+  assert.equal(resolveCheckoutIntent(reqWithCookie, "usr_checkout_fixture", "en:GBP:pricing", true), intentA);
+  assert.notEqual(resolveCheckoutIntent(reqWithCookie, "usr_checkout_fixture", "en:USD:pricing", true), intentA);
+  assert.notEqual(resolveCheckoutIntent(reqWithCookie, "usr_checkout_fixture", "en:GBP:pricing", false), intentA);
+  assert.notEqual(resolveCheckoutIntent(reqWithCookie, "usr_other_buyer", "en:GBP:pricing", true), intentA);
+  money.reply = () => Response.json({ name: parent + "/checkout_sessions/chk_fixture", url: stripe });
+  const ok = await postCheckout(intentA, "GBP", cookiePair);
+  assert.equal(ok.status, 302);
+  assert.match(ok.headers.get("set-cookie") ?? "", new RegExp("^" + checkoutRetryCookie + "=; Max-Age=0;"));
 });

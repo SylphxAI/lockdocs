@@ -14,7 +14,7 @@ import { signalCheckoutStarted } from "./signal-server";
 import { knownCheckoutSurface, pricingCheckoutSurface, proPrice, type CheckoutSurface } from "./analytics-events";
 import { pricingPath, signInHref } from "./auth-entry";
 import { currencyCodePattern, liveCheckoutSessionId } from "./google-ads";
-import { checkoutIntent, checkoutIntentField } from "./checkout-intent";
+import { checkoutIntent, checkoutIntentField, checkoutRetryCookie, mintCheckoutIntent, parseRetryCookie, retryCookieMaxAge, serializeRetryCookie } from "./checkout-intent";
 
 const feature = "lockdocs_pro_seat_year";
 const product = catalogue.spec.products.find((item) => item.key === feature);
@@ -58,6 +58,22 @@ async function endUserHeaders(cfg: MoneyConfig, session: Session) {
 
 // Money replays a create for the same key. Scope it to this product, plan, buyer and request, so a reused
 // intent can't return another buyer's or currency's session, and hash it so the key carries no raw identifier.
+function retryScopeHash(subject: string, scope: string) {
+  return createHash("sha256").update(JSON.stringify([subject, scope])).digest("hex").slice(0, 32);
+}
+
+export function resolveCheckoutIntent(request: Request, subject: string, scope: string, retry: boolean, now = Date.now()): string {
+  if (retry) {
+    const saved = parseRetryCookie(request.headers.get("cookie") ?? "", retryScopeHash(subject, scope), now);
+    if (saved) return saved;
+  }
+  return mintCheckoutIntent();
+}
+
+function retryCookieHeader(value: string, maxAge: number) {
+  return `${checkoutRetryCookie}=${value}; Max-Age=${maxAge}; Path=/; HttpOnly; Secure; SameSite=Lax`;
+}
+
 function checkoutKey(plan: string, subject: string, currency: string, surface: string, intent: string) {
   return "lockdocs-" + plan + "-" + createHash("sha256").update(JSON.stringify([subject, currency, surface, intent])).digest("hex");
 }
@@ -164,12 +180,16 @@ export async function checkout(request: Request, locals?: unknown) {
             }).catch(() => console.warn("Checkout attribution binding unavailable"));
           }
         }
-        return privateRedirect(location, 302);
+        const okRes = privateRedirect(location, 302);
+        if ((request.headers.get("cookie") ?? "").includes(checkoutRetryCookie + "=")) okRes.headers.append("Set-Cookie", retryCookieHeader("", 0));
+        return okRes;
       }
     }
   } catch { /* Fail closed on upstream errors and unexpected data. */ }
   backToPricing.searchParams.set("billing", "unavailable");
-  return privateRedirect(backToPricing);
+  const failRes = privateRedirect(backToPricing);
+  if (intent) failRes.headers.append("Set-Cookie", retryCookieHeader(serializeRetryCookie(retryScopeHash(session.id, locale + ":" + currency + ":" + surface), intent), retryCookieMaxAge));
+  return failRes;
 }
 
 // Stripe presentment units, not ISO exponents for ISK and UGX (those still use cents).

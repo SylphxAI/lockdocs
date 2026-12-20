@@ -16,7 +16,7 @@ import { ArrowRight, Check, LockKeyhole } from "lucide-solid";
 import { billingCurrencies, knownCheckoutSurface, pricingCheckoutSurface } from "@/lib/analytics-events";
 import { pricingPath, signInHref } from "@/lib/auth-entry";
 import { useCookieSettings } from "@/components/cookie-settings";
-import { attemptIntent, checkoutIntentField, type CheckoutAttempt } from "@/lib/checkout-intent";
+import { attemptIntent, checkoutIntentField, mintCheckoutIntent, type CheckoutAttempt } from "@/lib/checkout-intent";
 import { annualAmount, annualBilling, perYear, pricePrefixes as prefixes } from "@/lib/pro-plan";
 
 const currencies = billingCurrencies;
@@ -43,6 +43,11 @@ export default function Pricing() {
   const session = () => details()?.user;
   const entitlement = () => details()?.entitlement;
   const checkoutPage: { attempt?: CheckoutAttempt } = {};
+  const checkoutScope = () => locale() + ":" + currency() + ":" + entrySurface();
+  const initialIntent = createMemo(() => {
+    const serverIntent = details()?.checkoutIntent;
+    return serverIntent && serverIntent.scope === checkoutScope() ? serverIntent.intent : mintCheckoutIntent();
+  });
   return <>
     <PageMeta title={regional() ? t().Pricing + " · Lockdocs" : text("Pricing · Lockdocs", "價格 · Lockdocs")} description={regional() ? t().ProA : text("Compare Free and Lockdocs Pro, with tax-inclusive annual pricing in four currencies.", "比較免費版與 Lockdocs Pro。年費已含稅，支援四種付款幣別。")}/>
     <JsonLd data={lockdocsApplication(pricingUrl(), [freeOffer(currency()), proOffer(currency(), canonicalOrigin + pricingPath(currency(), undefined, locale()))])}/>
@@ -66,13 +71,14 @@ export default function Pricing() {
           try {
             const field = form.elements.namedItem(checkoutIntentField);
             if (field instanceof HTMLInputElement) {
-              field.value = attemptIntent(locale() + ":" + currency() + ":" + entrySurface(), query.billing === "unavailable", checkoutPage);
-              field.disabled = false;
+              const serverIntent = details()?.checkoutIntent;
+              const seed = serverIntent && serverIntent.scope === checkoutScope() ? serverIntent.intent : undefined;
+              field.value = attemptIntent(checkoutScope(), query.billing === "unavailable", checkoutPage, undefined, undefined, seed);
             }
           } catch { /* A native form submit must never depend on the intent. */ }
           analytics.beginCheckout(form, currency(), entrySurface());
         }}>
-        <input type="hidden" name={checkoutIntentField} disabled/>
+        <input type="hidden" name={checkoutIntentField} value={initialIntent()}/>
         <input type="hidden" name="signal_blocked" value="1" disabled/>
         <input type="hidden" name="signal_touch" disabled/>
         <input type="hidden" name="locale" value={locale()}/>

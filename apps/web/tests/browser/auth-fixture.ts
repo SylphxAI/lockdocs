@@ -35,6 +35,9 @@ async function startFixture(billing: boolean, googleAds: boolean) {
   const shipments: string[] = [];
   const bindings: unknown[] = [];
   const checkouts: unknown[] = [];
+  const checkoutKeys: (string | undefined)[] = [];
+  const checkoutByKey = new Map<string, { name: string; url: string }>();
+  const checkoutControl = { timeoutNext: 0 };
   const signalBatches: { consent: string; events: { event_name: string; event_id: string; distinct_id: string; numeric_value?: number; properties: Record<string, unknown> }[] }[] = [];
   const rejections: string[] = [];
   const ticketSignal: { is_new_user?: boolean } = {};
@@ -126,11 +129,23 @@ async function startFixture(billing: boolean, googleAds: boolean) {
       if (sessionToken !== moneyCredential || body.subject?.end_user !== "usr_reader") {
         return rejectContract("checkout requires a verified subject and Money credential");
       }
-      checkouts.push(body);
-      return json(res, {
-        name: "orgs/fixture/projects/lockdocs/envs/test/checkout_sessions/checkout_fixture",
-        url: "https://checkout.stripe.com/fixture",
-      });
+      const idemKey = typeof req.headers["idempotency-key"] === "string" ? req.headers["idempotency-key"] : undefined;
+      checkoutKeys.push(idemKey);
+      const existing = idemKey ? checkoutByKey.get(idemKey) : undefined;
+      const created = existing ?? {
+        name: checkoutByKey.size === 0 ? "orgs/fixture/projects/lockdocs/envs/test/checkout_sessions/checkout_fixture" : "orgs/fixture/projects/lockdocs/envs/test/checkout_sessions/checkout_fixture_" + (checkoutByKey.size + 1),
+        url: checkoutByKey.size === 0 ? "https://checkout.stripe.com/fixture" : "https://checkout.stripe.com/fixture/" + (checkoutByKey.size + 1),
+      };
+      if (!existing) {
+        checkouts.push(body);
+        if (idemKey) checkoutByKey.set(idemKey, created);
+      }
+      if (checkoutControl.timeoutNext > 0) {
+        checkoutControl.timeoutNext--;
+        res.writeHead(504, { "content-type": "application/json" }).end(JSON.stringify({ error: "timeout" }));
+        return;
+      }
+      return json(res, created);
     }
     if (billing && path === "/v1/money/checkout_sessions:redeem" && req.method === "POST") {
       if (sessionToken !== moneyCredential || body.checkout_session !== paidSession) return rejectContract("expected the Money key and fixture session");
@@ -274,7 +289,7 @@ async function startFixture(billing: boolean, googleAds: boolean) {
     if (health.status !== 200 || (await health.json()).money !== (billing ? "ok" : "unconfigured")) {
       throw new Error("Fixture app health did not report the expected Money state");
     }
-    return { origin, methods, outages, calls, rejections, shipments, bindings, checkouts, signalBatches, passkey, pro, ticketSignal, close };
+    return { origin, methods, outages, calls, rejections, shipments, bindings, checkouts, checkoutKeys, checkoutControl, signalBatches, passkey, pro, ticketSignal, close };
   } catch (error) {
     await close();
     throw error;

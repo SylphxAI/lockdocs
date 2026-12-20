@@ -13,7 +13,10 @@ export function checkoutIntent(value: unknown): string | undefined {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value) ? value : undefined;
 }
 
-function mint() {
+export const checkoutRetryCookie = "__Host-lockdocs-checkout-retry";
+export const retryCookieMaxAge = attemptLifetime / 1000;
+
+export function mintCheckoutIntent() {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -29,16 +32,33 @@ function current(attempt: Partial<CheckoutAttempt> | null | undefined, scope: st
  * older than `attemptLifetime` starts a new one.
  */
 export function attemptIntent(scope: string, retry: boolean, page: { attempt?: CheckoutAttempt },
-  storage: () => Storage = () => sessionStorage, now = Date.now()) {
+  storage: () => Storage = () => sessionStorage, now = Date.now(), seedIntent?: string) {
   let attempt = current(page.attempt, scope, now);
   if (!attempt && retry) {
     try { attempt = current(JSON.parse(storage().getItem(storageKey) ?? "null"), scope, now); }
     catch { /* Unavailable or stale storage starts a new attempt. */ }
   }
   if (!attempt) {
-    attempt = { scope, intent: mint(), minted: now };
+    attempt = { scope, intent: seedIntent && checkoutIntent(seedIntent) ? seedIntent : mintCheckoutIntent(), minted: now };
     try { storage().setItem(storageKey, JSON.stringify(attempt)); } catch { /* The page keeps its own attempt. */ }
   }
   page.attempt = attempt;
   return attempt.intent;
+}
+
+export function serializeRetryCookie(scopeHash: string, intent: string, now = Date.now()): string {
+  return scopeHash + "." + intent + "." + now;
+}
+
+export function parseRetryCookie(cookies: string, expectedScopeHash: string, now = Date.now()): string | undefined {
+  const prefix = checkoutRetryCookie + "=";
+  const matches = cookies.split(";").map(part => part.trim()).filter(part => part.startsWith(prefix));
+  if (matches.length !== 1) return undefined;
+  const parts = matches[0].slice(prefix.length).split(".");
+  if (parts.length !== 3) return undefined;
+  const [scopeHash, intent, mintedRaw] = parts;
+  const minted = Number(mintedRaw);
+  if (scopeHash !== expectedScopeHash || !checkoutIntent(intent) || !Number.isFinite(minted)) return undefined;
+  const age = now - minted;
+  return age >= 0 && age < attemptLifetime ? intent : undefined;
 }

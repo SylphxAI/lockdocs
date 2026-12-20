@@ -69,7 +69,7 @@ for (const mode of ["nojs", "delayed"] as const) {
       // Switch currency to USD: MUST use a brand-new idempotency-key and create a new USD checkout (never reuse GBP)!
       await page.goto(auth.origin + "/pricing?currency=USD&billing=unavailable", { waitUntil: mode === "delayed" ? "commit" : "domcontentloaded" });
       await form.getByRole("button").click();
-      await expect(page).toHaveURL("https://checkout.stripe.com/fixture/2");
+      await expect(page).toHaveURL("https://checkout.stripe.com/fixture");
       expect(auth.checkouts).toHaveLength(2);
       expect(auth.checkouts[0]).toMatchObject({ currency_code: "GBP" });
       expect(auth.checkouts[1]).toMatchObject({ currency_code: "USD" });

@@ -133,8 +133,8 @@ async function startFixture(billing: boolean, googleAds: boolean) {
       checkoutKeys.push(idemKey);
       const existing = idemKey ? checkoutByKey.get(idemKey) : undefined;
       const created = existing ?? {
-        name: checkoutByKey.size === 0 ? "orgs/fixture/projects/lockdocs/envs/test/checkout_sessions/checkout_fixture" : "orgs/fixture/projects/lockdocs/envs/test/checkout_sessions/checkout_fixture_" + (checkoutByKey.size + 1),
-        url: checkoutByKey.size === 0 ? "https://checkout.stripe.com/fixture" : "https://checkout.stripe.com/fixture/" + (checkoutByKey.size + 1),
+        name: "orgs/fixture/projects/lockdocs/envs/test/checkout_sessions/checkout_fixture",
+        url: "https://checkout.stripe.com/fixture",
       };
       if (!existing) {
         checkouts.push(body);

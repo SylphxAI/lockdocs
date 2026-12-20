@@ -1,15 +1,9 @@
 import { createSignal } from "solid-js";
 import { useCookieSettings } from "./cookie-settings";
 import { useSiteLanguage } from "@/lib/site-language";
-import { resolveLockfile, type Dependency } from "@/lib/playground";
-import { samples, upgradeSample } from "@/lib/playground-samples";
-import { upgradeIds } from "@/lib/upgrade-examples";
+import type { Dependency } from "@/lib/playground";
+import { isBuiltInSample, pinFingerprint } from "@/lib/playground-results";
 import type { Format } from "@/lib/lockfile-formats";
-
-// Compare parsed pins locally so reformatting or reordering a demo doesn't count.
-function pins(rows: Dependency[]) {
-  return rows.map(row => row.ecosystem + ":" + row.name + "@" + row.version + " (" + row.source + ")").sort().join("\n");
-}
 
 export function PinReport(props: { rows: Dependency[]; format: Format }) {
   const { text } = useSiteLanguage();
@@ -17,15 +11,14 @@ export function PinReport(props: { rows: Dependency[]; format: Format }) {
   const [status, setStatus] = createSignal<"copied" | "failed">();
   async function copy() {
     const format = props.format;
-    const body = pins(props.rows);
+    const body = pinFingerprint(props.rows);
     const eligible = canReportExport();
     try {
       await navigator.clipboard.writeText("Pinned versions\n" + body);
     } catch { setStatus("failed"); return; }
     setStatus("copied");
     if (!eligible) return;
-    const examples = [samples[format], ...upgradeIds.map(upgradeSample).filter(item => item.format === format).map(item => item.input)];
-    if (!examples.some(input => pins(resolveLockfile(format, input)) === body)) {
+    if (!isBuiltInSample(format, props.rows)) {
       trackEvent("secure_docs_completed", { completion: "pin_report_copied" });
     }
   }

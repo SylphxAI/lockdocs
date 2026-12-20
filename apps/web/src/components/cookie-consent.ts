@@ -35,6 +35,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
   let signal: ReturnType<typeof createSignalBrowser> | undefined;
   let signalPath: string | undefined;
   const checkoutAttempts = new Set<string>();
+  const verifiedCitations = new Set<string>();
   let eventScope: string | undefined;
   let routeVisit = 0;
   let unpersistedDenial = false;
@@ -153,6 +154,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
     if (!signalAllowed()) {
       signalPath = undefined;
       checkoutAttempts.clear();
+      verifiedCitations.clear();
       eventScope = undefined;
       return;
     }
@@ -221,6 +223,14 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
         if (!canReportExport()) return false;
         reportedExport = forwardSignal(event, { ...omitSignalAttribution, ...safe }, signalEventId(event));
         return reportedExport;
+      }
+      if (event === "verified_citation_viewed") {
+        if (unpersistedDenial || !purchaseSignalReady()) return false;
+        const key = String(safe.lockfile_format) + ":" + String(safe.source_kind);
+        if (verifiedCitations.has(key)) return false;
+        const sent = forwardSignal(event, { ...omitSignalAttribution, ...safe }, signalEventId(event + ":" + key));
+        if (sent) verifiedCitations.add(key);
+        return sent;
       }
       if (pricingBuy) return forwardSignal(event, { ...omitSignalAttribution, ...safe });
       const sent = forwardSignal(event, safe);

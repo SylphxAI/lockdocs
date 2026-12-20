@@ -1,6 +1,6 @@
 import { copy } from "@/lib/messages";
 import { expanded, type ExpansionLocale } from "@/lib/locales";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { A as Link, useLocation } from "@solidjs/router";
 import { ArrowRight, ArrowUpRight, GitCompareArrows, ListTree, Search } from "lucide-solid";
 import { PlaygroundMcp } from "@/components/playground-mcp";
@@ -10,7 +10,7 @@ import { PackageText } from "@/components/package-text";
 import { CopyButton } from "@/components/copy-button";
 import { useCookieSettings, useProImpression } from "@/components/cookie-settings";
 import { resolveLockfile, sampleCitation, sampleExcerpt, type Dependency } from "@/lib/playground";
-import { filterPackages, matchingUpgrade, offlinePackageCommand } from "@/lib/playground-results";
+import { filterPackages, isBuiltInSample, matchingUpgrade, offlinePackageCommand } from "@/lib/playground-results";
 import type { EventParams } from "@/lib/analytics-events";
 import { upgradeExample, upgradeIds, upgrades, type UpgradeId } from "@/lib/upgrade-examples";
 import { samples, upgradeSample } from "@/lib/playground-samples";
@@ -62,6 +62,7 @@ export function Studio() {
   const active = createMemo(() => upgrades[upgrade()]);
 
   const [localReport, setLocalReport] = createSignal(false);
+  const [sourceKind, setSourceKind] = createSignal<EventParams<"lockfile_resolved">["source_kind"]>("sample");
   function invalidateResults() {
     setRows([]);
     setSelected(null);
@@ -78,6 +79,7 @@ export function Studio() {
       setMessage(input.length > previewLimit ? "oversize" : input.trim() ? "invalid" : "empty");
       return;
     }
+    setSourceKind(sourceKind);
     setLocalReport(sourceKind !== "sample");
     setRows(resolved);
     setSelected(resolved[0] ?? null);
@@ -87,6 +89,21 @@ export function Studio() {
     if (example) setUpgrade(example);
     trackEvent("lockfile_resolved", { lockfile_format: nextFormat, source_kind: sourceKind, package_count: resolved.length });
   }
+  createEffect(() => {
+    const kind = sourceKind();
+    const item = inspected();
+    const list = rows();
+    const format = formatUsed();
+    if (!localReport() || (kind !== "pasted" && kind !== "file") || !item || !list.length) return;
+    if (isBuiltInSample(format, list)) return;
+    if (!sampleExcerpt(item) && !sampleCitation(item)) return;
+    trackEvent("verified_citation_viewed", {
+      lockfile_format: format,
+      source_kind: kind,
+      citation_match: "exact_version",
+    }, { requireExplicitConsent: true });
+  });
+
   function switchExample(id: UpgradeId) {
     if (id === upgrade()) return;
     setUpgrade(id);

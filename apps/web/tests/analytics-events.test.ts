@@ -120,3 +120,19 @@ test("pin report completion allows only a fixed action, never report fields", ()
   }), { completion: "pin_report_copied" });
   assert.equal(behavioralParams("secure_docs_completed", { completion: "clicked" }), null);
 });
+
+test("verified citation events allow only non-sample exact-version matches and strip package fields", () => {
+  assert.deepEqual(behavioralParams("verified_citation_viewed", {
+    lockfile_format: "package-lock.json", source_kind: "pasted", citation_match: "exact_version",
+    package_name: "private-pkg", version: "1.2.3", filename: "internal.lock",
+  }), { lockfile_format: "package-lock.json", source_kind: "pasted", citation_match: "exact_version" });
+  assert.equal(behavioralParams("verified_citation_viewed", {
+    lockfile_format: "package-lock.json", source_kind: "sample", citation_match: "exact_version",
+  }), null);
+  assert.equal(behavioralParams("verified_citation_viewed", {
+    lockfile_format: "package-lock.json", source_kind: "file", citation_match: "wrong_version",
+  }), null);
+  assert.equal(behavioralParams("verified_citation_viewed", {
+    lockfile_format: "package-lock.json", source_kind: "file", citation_match: "list_only",
+  }), null);
+});

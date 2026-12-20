@@ -1,5 +1,7 @@
-import type { Dependency } from "./playground";
-import type { upgrades } from "./upgrade-examples";
+import type { Format } from "./lockfile-formats";
+import { resolveLockfile, type Dependency } from "./playground";
+import { samples, upgradeSample } from "./playground-samples";
+import { upgradeIds, type upgrades } from "./upgrade-examples";
 
 const cliEcosystems = { npm: "npm", crate: "cargo", PyPI: "pypi", Go: "go" } satisfies Record<Dependency["ecosystem"], string>;
 
@@ -19,4 +21,15 @@ export function matchingUpgrade(rows: readonly Dependency[]): keyof typeof upgra
   if (rows.some(row => row.ecosystem === "PyPI" && row.name === "pydantic")) return "pydantic";
   if (rows.some(row => row.ecosystem === "npm" && row.name === "zod")) return "zod";
   if (rows.some(row => row.ecosystem === "npm" && row.name === "react")) return "react";
+}
+
+// Compare parsed pins locally so reformatting or reordering a demo never counts as a real lockfile.
+export function pinFingerprint(rows: readonly Dependency[]) {
+  return rows.map(row => row.ecosystem + ":" + row.name + "@" + row.version + " (" + row.source + ")").sort().join("\n");
+}
+
+export function isBuiltInSample(format: Format, rows: readonly Dependency[]) {
+  const body = pinFingerprint(rows);
+  const examples = [samples[format], ...upgradeIds.map(upgradeSample).filter(item => item.format === format).map(item => item.input)];
+  return examples.some(input => pinFingerprint(resolveLockfile(format, input)) === body);
 }

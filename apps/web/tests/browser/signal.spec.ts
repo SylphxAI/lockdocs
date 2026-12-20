@@ -567,3 +567,62 @@ base("only a confirmed local pin export counts, once, without report or campaign
   expect(completed()).toHaveLength(1);
   expect(JSON.stringify(batches)).not.toMatch(/hidden-fixture|internal-fixture/);
 });
+
+base("verified citations stay separate from list copies, keep cross-page ID under consent, and stop tracking after denial", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { rows, batches } = await signalOnly(page);
+  await page.goto("/playground");
+  await settings(page).getByRole("button", { name: "Analytics only", exact: true }).click();
+  await expect.poll(() => rows("page_view").length).toBe(1);
+
+  const editor = page.locator("#lockfile");
+  const resolve = page.getByRole("button", { name: "Resolve versions" });
+  const copy = page.getByRole("button", { name: "Copy all pinned versions" });
+
+  // 1. Built-in sample and wrong-version package never count as verified citations.
+  await resolve.click();
+  await editor.fill('{"packages":{"node_modules/react":{"version":"18.3.0"},"node_modules/hidden-fixture":{"version":"1.2.3"}}}');
+  await resolve.click();
+  await copy.click();
+  await expect(page.getByText("Report copied", { exact: true })).toBeVisible();
+  await expect.poll(() => rows("secure_docs_completed").length).toBe(1);
+  expect(rows("verified_citation_viewed")).toEqual([]);
+
+  // 2. Non-sample lockfile with an exact-version citation records verified_citation_viewed only when the cited package is inspected, without package names.
+  await editor.fill('{"packages":{"node_modules/react":{"version":"18.3.1"},"node_modules/hidden-fixture":{"version":"1.2.3"}}}');
+  await resolve.click();
+  expect(rows("verified_citation_viewed")).toEqual([]);
+  await page.locator(".package-list button", { hasText: "react" }).click();
+  await expect.poll(() => rows("verified_citation_viewed").map(row => row.properties)).toEqual([
+    { lockfile_format: "package-lock.json", source_kind: "pasted", citation_match: "exact_version" },
+  ]);
+  const firstDistinctId = rows("verified_citation_viewed")[0]?.distinct_id;
+  expect(typeof firstDistinctId).toBe("string");
+  expect(firstDistinctId?.length).toBeGreaterThan(8);
+  expect(await page.evaluate(() => localStorage.getItem("lockdocs.signal.v1.anonymous"))).toBeTruthy();
+
+  // 3. Reloading under consent preserves the same cross-page distinct_id for returning queries.
+  await page.reload();
+  await expect.poll(() => rows("page_view").length).toBe(2);
+  await editor.fill('{"packages":{"node_modules/react":{"version":"18.3.1"},"node_modules/hidden-fixture":{"version":"1.2.3"}}}');
+  await resolve.click();
+  await page.locator(".package-list button", { hasText: "react" }).click();
+  await expect.poll(() => rows("verified_citation_viewed").length).toBe(2);
+  expect(rows("verified_citation_viewed")[1]?.distinct_id).toBe(firstDistinctId);
+  expect(JSON.stringify(batches)).not.toMatch(/hidden-fixture|18\.3\.1/);
+
+  // 4. Revoking consent clears cross-page storage immediately and stops tracking while keeping playground & pricing usable.
+  await page.getByRole("button", { name: "Cookie settings" }).click();
+  await settings(page).getByRole("button", { name: "Reject optional", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("lockdocs.signal.v1.anonymous"))).toBeNull();
+  const batchesBeforeReload = batches.length;
+  await page.reload();
+  await editor.fill('{"packages":{"node_modules/react":{"version":"18.3.1"},"node_modules/hidden-fixture":{"version":"1.2.3"}}}');
+  await resolve.click();
+  await page.locator(".package-list button", { hasText: "react" }).click();
+  await expect(page.getByRole("heading", { name: "react@18.3.1" })).toBeVisible();
+  await page.goto("/pricing");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(batches.length).toBe(batchesBeforeReload);
+  expect(await page.evaluate(() => localStorage.getItem("lockdocs.signal.v1.anonymous"))).toBeNull();
+});

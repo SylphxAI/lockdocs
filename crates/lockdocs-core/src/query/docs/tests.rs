@@ -10,8 +10,7 @@ use std::{
     sync::Arc,
 };
 
-#[test]
-fn hybrid_budget_preserves_exact_symbol_and_semantic_evidence() {
+fn codec_fixture() -> (PackageIndex, Dep) {
     let entry = |kind, name: &str, line, doc: String| Entry {
         kind,
         name: name.into(),
@@ -61,6 +60,34 @@ fn hybrid_budget_preserves_exact_symbol_and_semantic_evidence() {
         embed: "fixture".into(),
         vecs: vec![embed::quantize(&[1.0, 0.0]), embed::quantize(&[1.0, 0.0]), embed::quantize(&[0.0, 1.0])],
     };
+    (idx, dep)
+}
+
+#[test]
+fn lexical_child_keeps_its_example_when_parent_wins_fusion() {
+    let (mut idx, dep) = codec_fixture();
+    idx.entries[0].doc = "Transport options for a binary stream.".into();
+    idx.entries[1].prose_parents = vec![1];
+    idx.entries[1].doc.push_str("Example: stream.flush()");
+    let ready = [(Arc::new(idx), dep, None)];
+    let anchor = super::super::ranking::LexicalAnchor { entry: (0, 1), literal: false };
+    let mut packed = Pack::new(1000);
+    let (hits, _) = pack_hits(
+        &mut packed,
+        &ready,
+        &[BTreeSet::from([0, 1])],
+        vec![(1.0, 0, 0), (0.95, 0, 1)],
+        Some(anchor),
+        &HashSet::new(),
+    );
+    assert_eq!(hits[0]["line"], 1);
+    assert!(packed.text.contains("Example: stream.flush()"));
+    assert!(est_tokens(&packed.text) <= 1000);
+}
+
+#[test]
+fn hybrid_budget_preserves_exact_symbol_and_semantic_evidence() {
+    let (idx, dep) = codec_fixture();
     let ready = [(Arc::new(idx), dep, None)];
     // Equal BM25 evidence isolates the symbol-name boost and dense mix.
     let (terms, len) = bm25::tf(&[("encode_packet binary wire", 1)]);

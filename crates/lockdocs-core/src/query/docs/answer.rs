@@ -141,6 +141,20 @@ pub(super) fn pack_hits(
     lexical: Option<LexicalAnchor>,
     public_calls: &HashSet<(usize, usize)>,
 ) -> (Vec<serde_json::Value>, Vec<String>) {
+    // A guide overview and its strongest lexical subsection form one answer.
+    // Keep the overview first, but don't clip the child's examples as if it
+    // were an unrelated supporting hit. Pack still enforces the total budget.
+    let lexical_child = lexical.as_ref().is_some_and(|a| {
+        let &[(_, pi, parent), (_, child_pi, child), ..] = scored.as_slice() else {
+            return false;
+        };
+        if pi != child_pi || a.entry != (pi, child) {
+            return false;
+        }
+        let entries = &ready[pi].0.entries;
+        let (p, c) = (&entries[parent], &entries[child]);
+        p.kind == Kind::Prose && p.file == c.file && c.prose_parents.contains(&p.line)
+    });
     let anchor = prioritize_lexical(&mut scored, lexical, public_calls);
     let mut seen: HashSet<(usize, String, u32)> = HashSet::new();
     let mut hits_json = Vec::new();
@@ -161,7 +175,7 @@ pub(super) fn pack_hits(
         // section, within the same budget.
         let primary = out.blocks == 0;
         let ctx = if primary { section_context(idx, e, &scopes[pi]) } else { None };
-        let max_doc = if primary {
+        let max_doc = if primary || (rank == 1 && lexical_child) {
             2000 - ctx.as_ref().map_or(0, |c| c.len().min(800) / 2)
         } else if anchor == Some(rank) {
             1400

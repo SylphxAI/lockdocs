@@ -7,6 +7,7 @@ import {
 } from "./auth";
 import { parseSignalAttribution, bindCheckoutAttribution, resolveEffectiveConsent, type SignalAttribution } from "@sylphx/sdk/signal";
 import { liveOpsMetadata } from "./liveops-metadata";
+import { clearOfferPinCookie, hasOfferPinCookie, resolveCheckoutLiveOps } from "./liveops-offer";
 import { signalRequestPrivacy } from "./signal-privacy";
 import { canonicalOrigin } from "./indexing";
 import { measurementId, signalConfig } from "./analytics-config";
@@ -147,6 +148,8 @@ export async function checkout(request: Request, locals?: unknown) {
   if (!isVerifiedSession(session)) return privateJson({ error: "authentication_required" }, 401);
   const backToPricing = new URL(pricingPath(currency, surface, locale), cfg.origin);
   const idempotency = intent ? { "idempotency-key": checkoutKey(cfg.price.key, session.id, currency, locale === "en" ? surface : locale + ":" + surface, intent) } : undefined;
+  const analyticsAllowed = resolveEffectiveConsent(privacy, request.headers).analytics_storage === "granted";
+  const pinnedLiveOps = resolveCheckoutLiveOps(request, privacy, currency);
   try {
     const response = await providerFetch(resource(cfg, "checkout_sessions", false), {
       method: "POST",
@@ -155,8 +158,9 @@ export async function checkout(request: Request, locals?: unknown) {
         subject: { end_user: session.id },
         line_items: [{ price: cfg.price.key, quantity: 1 }],
         currency_code: currency,
-        metadata: { entry_surface: surface, ...liveOpsMetadata(locals,
-          resolveEffectiveConsent(privacy, request.headers).analytics_storage === "granted") },
+        metadata: { entry_surface: surface, ...liveOpsMetadata(
+          pinnedLiveOps ? { ...(locals as object), servedLiveOps: pinnedLiveOps } : locals,
+          analyticsAllowed) },
         success_url: new URL("/dashboard?billing=return&session_id={CHECKOUT_SESSION_ID}" + (!explicitLocale || (locale === "en" && currency === "USD") ? "" : "&lang=" + locale + "&currency=" + currency), cfg.origin).href,
         cancel_url: backToPricing.href,
         consent_collection: { terms_required: true, terms_text: cfg.termsText, terms_version: cfg.termsVersion },
@@ -182,6 +186,7 @@ export async function checkout(request: Request, locals?: unknown) {
         }
         const okRes = privateRedirect(location, 302);
         if ((request.headers.get("cookie") ?? "").includes(checkoutRetryCookie + "=")) okRes.headers.append("Set-Cookie", retryCookieHeader("", 0));
+        if (!analyticsAllowed && hasOfferPinCookie(request)) okRes.headers.append("Set-Cookie", clearOfferPinCookie(request));
         return okRes;
       }
     }

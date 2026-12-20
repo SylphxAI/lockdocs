@@ -7,7 +7,7 @@ import { JsonLd } from "@/components/json-ld";
 import { canonicalOrigin } from "@/lib/indexing";
 import { useSiteLanguage } from "@/lib/site-language";
 import { lockdocsApplication, freeOffer, proOffer } from "@/lib/storefront-schema";
-import { createMemo, createSignal, For, onMount, Suspense } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Suspense } from "solid-js";
 import { createAsync, useSearchParams } from "@solidjs/router";
 import { account } from "@/lib/account-query";
 import { PageMeta } from "@/components/page-meta";
@@ -28,12 +28,36 @@ export default function Pricing() {
   const pricingUrl = () => canonicalOrigin + href("/pricing");
   const [query] = useSearchParams();
   const analytics = useCookieSettings();
+  const [offerState, setOfferState] = createSignal<{ variant: string; version: number | null }>({ variant: "control", version: null });
   const currency = () => currencies.find((code) => code === query.currency) ?? "USD";
   const entrySurface = () => knownCheckoutSurface(query.entry_surface) ?? pricingCheckoutSurface;
   const currencyHref = (code: string) => pricingPath(code, entrySurface(), locale());
   // SSR and the first client render agree. After hydration, follow the browser's locale.
   const [locales, setLocales] = createSignal<readonly string[]>(["en"]);
   onMount(() => setLocales(navigator.languages));
+  createEffect(() => {
+    const code = currency();
+    if (!analytics.ready()) {
+      setOfferState({ variant: "control", version: null });
+      return;
+    }
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+    void fetch("/api/billing/liveops-offer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ currency: code, analyticsGranted: true }),
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok || controller.signal.aborted) return;
+        const body = await res.json() as { exposed?: boolean; variant?: string; manifestVersion?: number | null };
+        if (!controller.signal.aborted) {
+          setOfferState({ variant: body.exposed && typeof body.variant === "string" ? body.variant : "control", version: body.exposed && typeof body.manifestVersion === "number" ? body.manifestVersion : null });
+        }
+      })
+      .catch(() => { /* LiveOps presentation is optional and never blocks checkout */ });
+  });
   const numberLocale = () => locale() === "en" ? locales() : locale();
   const whole = createMemo(() => new Intl.NumberFormat(numberLocale()));
   const money = (value: number, code = currency()) => prefixes[code] + whole().format(value);
@@ -59,7 +83,7 @@ export default function Pricing() {
     <div class="page-intro pricing-intro"><div class="kicker"><span/> {text("LOCKDOCS PLANS", "LOCKDOCS 方案")}</div><h1>{text("Know what breaks before you upgrade.", "升級前，先找出受影響的程式碼")}</h1><p>{regional() ? t().ProA : text("Exact-version docs are free. Pro adds call-site upgrade reports and private package docs.", "免費查閱指定版本的文件。Pro 提供附有呼叫位置的升級報告，以及私有套件文件。")}</p></div>
     <nav class="segmented currency-picker" aria-label={text("Billing currency", "付款幣別")}><For each={currencies}>{(code) => <a aria-current={code === currency() ? "page" : undefined} href={carryCampaign(currencyHref(code))}>{code}</a>}</For></nav>
     <div class="plan-grid">
-      <article class="surface plan plan-pro"><div class="plan-label">{text("PAID PLAN", "付費方案")}</div><h2>Lockdocs Pro</h2><div class="plan-price">{annual()}{text(...perYear)}</div><p class="plan-total">{text(...annualBilling)}</p><ul class="check-list"><For each={[text("Everything in Free", "包含免費版的所有功能"), text("Upgrade Reports with call-site citations", "升級報告，附上受影響的呼叫位置"), text("Private Package Docs", "私有套件文件")]}>{(item) => <li><Check size={17}/>{item}</li>}</For></ul>
+      <article class="surface plan plan-pro" data-offer-variant={offerState().variant} data-offer-version={offerState().version ?? undefined}><div class="plan-label">{text("PAID PLAN", "付費方案")}</div><h2>Lockdocs Pro</h2><div class="plan-price">{annual()}{text(...perYear)}</div><p class="plan-total">{text(...annualBilling)}</p><ul class="check-list"><For each={[text("Everything in Free", "包含免費版的所有功能"), text("Upgrade Reports with call-site citations", "升級報告，附上受影響的呼叫位置"), text("Private Package Docs", "私有套件文件")]}>{(item) => <li><Check size={17}/>{item}</li>}</For></ul>
       {query.billing === "unavailable" && <p role="status" class="notice">{regional() ? t().Unavailable : text("Checkout isn’t available right now. No payment was confirmed here.", "目前無法結帳，尚未確認任何付款。")}</p>}
       {entitlement()?.entitled ? <Link class="button primary" href="/dashboard">{text("Manage Pro", "管理 Pro")} <ArrowRight size={16}/></Link> : !session() ? <>
         <Link class="button primary" href={carryCampaign(signInHref(returnPath()))} aria-describedby="pricing-sign-in-next"

@@ -31,6 +31,7 @@ jobs:
     name: Offline contract tests
     if: github.event.repository.visibility == 'public'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:

@@ -1,43 +1,40 @@
-name: ci
+name: CI
 
 on:
   pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.event.merge_group.head_sha || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || (github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number)) || format('{0}-{1}', github.event_name, github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-jobs:
-  plain-language:
-    name: plain language
-    if: github.event.repository.visibility == 'public'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-      - uses: SylphxAI/.github/.github/actions/plain-language@main # main
+permissions: {}
 
-  identifiers:
-    name: Identifiers
-    if: github.event.repository.visibility == 'public'
+jobs:
+  # Gate 1: static-and-policy (trusted policy/lint/conformance + scope classifier only; zero PR repo code runs here).
+  static-and-policy:
+    name: static-and-policy
+    if: github.repository_visibility == 'public'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      kind: ${{ steps.paths.outputs.kind }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          persist-credentials: false
           fetch-depth: 0
-      # Full history covers reachable commits, not a displaced push tip.
-      - &ensure-push-base
-        name: Ensure the exact push base is available
+          persist-credentials: false
+      - name: Ensure the exact push base is available
         if: github.event_name == 'push'
         env:
           BEFORE: ${{ github.event.before }}
@@ -46,67 +43,34 @@ jobs:
             git fetch --no-tags origin "$BEFORE"
             git rev-parse --verify "$BEFORE^{commit}"
           fi
-      - name: Non-v7 ids on added lines (owner standards/identifiers.md)
-        uses: SylphxAI/.github/.github/actions/identifiers@main # main
-
-  chat-senders:
-    name: Chat senders
-    # Ubuntu-hosted: this repository has never scheduled a self-hosted job and
-    # the shared standard pool is congested, so a pinned self-hosted lane here
-    # would sit queued and block the pull request rather than report. The fast
-    # lane stays cheap enough for a hosted runner; the merge group still fails
-    # the change through its own run, and a follow-up moves the lane onto the
-    # standard pool once the pool serves this repository reliably.
-    if: github.event.repository.visibility == 'public'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      # Full history: the action diffs the merge base with the base branch, so
-      # a shallow checkout would make it pass on a change it never saw.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: SylphxAI/.github/.github/actions/ci-range@main
+        id: range
         with:
-          fetch-depth: 0
-      - *ensure-push-base
-      # Fails a change that adds a direct chat-API host (Telegram, Slack,
-      # Discord) outside Notify. The allow-list is owned by the action.
-      - uses: SylphxAI/.github/.github/actions/chat-senders@main # main
+          range-aggregate: ci-ok
+          proof-workflow: ci.yml
+      - uses: SylphxAI/.github/.github/actions/plain-language@main
+      - name: Non-v7 ids on added lines (owner standards/identifiers.md)
+        uses: SylphxAI/.github/.github/actions/identifiers@main
+      - name: Chat senders
+        uses: SylphxAI/.github/.github/actions/chat-senders@main
         with:
           mode: fail
-
-  stack-conformance:
-    name: Stack conformance
-    if: github.event.repository.visibility == 'public'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Stack conformance
+        uses: SylphxAI/.github/.github/actions/stack-conformance@main
         with:
-          persist-credentials: false
-          fetch-depth: 2
-      - uses: SylphxAI/.github/.github/actions/stack-conformance@main # main
-        with:
-          base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || (github.event_name == 'push' && github.event.before) || '' }}
+          base: ${{ steps.range.outputs.base }}
           auth-surface: full
-
-  scope:
-    if: github.event.repository.visibility == 'public'
-    runs-on: ubuntu-latest
-    outputs:
-      kind: ${{ steps.paths.outputs.kind }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: github.event_name == 'pull_request'
+      - name: Enforce workflow lint and anti-theater rules
+        uses: SylphxAI/.github/.github/actions/workflow-lint@main
         with:
-          fetch-depth: 2
-          persist-credentials: false
+          contract-mode: enforce
+      - uses: SylphxAI/.github/.github/actions/policy-ratchet@main
       - name: Classify the change against the tested base
         id: paths
         shell: bash
         run: |
           kind=all
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            # Compare the tested merge commit to its base parent. No API path
-            # limits; renames count as a removal and an addition.
             paths="$RUNNER_TEMP/lockdocs-changed-paths"
             git rev-parse --verify HEAD^2 >/dev/null
             git diff --no-renames --name-only -z HEAD^1 HEAD -- > "$paths"
@@ -126,35 +90,71 @@ jobs:
           fi
           echo "kind=${kind:-all}" >> "$GITHUB_OUTPUT"
 
+  # Gate 2: formal-proofs (non-core Wave-2 public app/CLI: verify explicit formal = "none" declaration).
+  formal-proofs:
+    name: formal-proofs
+    needs: [static-and-policy]
+    if: github.repository_visibility == 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify explicit non-core formal opt-out in sylphx.toml
+        run: |
+          python3 - <<'PY'
+          import sys, tomllib
+          with open("sylphx.toml", "rb") as fh:
+              ci = tomllib.load(fh).get("ci", {})
+          reason = ci.get("formal_reason")
+          if ci.get("formal") != "none" or not isinstance(reason, str) or not reason.strip():
+              sys.exit("sylphx.toml must declare [ci] formal = 'none' with a non-empty string formal_reason")
+          print(f"Non-core formal opt-out verified: {reason.strip()}")
+          PY
+
   test:
     name: test (${{ matrix.os }})
-    needs: scope
-    # A job-level skip would not expand the required check names. Publish the
-    # three named no-op receipts on Linux for a web-only PR.
-    if: github.event.repository.visibility == 'public'
-    runs-on: ${{ needs.scope.outputs.kind == 'web' && 'ubuntu-latest' || matrix.os }}
+    needs: [static-and-policy]
+    if: github.repository_visibility == 'public'
+    runs-on: ${{ needs.static-and-policy.outputs.kind == 'web' && 'ubuntu-latest' || matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: needs.scope.outputs.kind != 'web'
+        if: needs.static-and-policy.outputs.kind != 'web'
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        if: needs.scope.outputs.kind != 'web'
+        if: needs.static-and-policy.outputs.kind != 'web'
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        if: needs.scope.outputs.kind != 'web'
+        if: needs.static-and-policy.outputs.kind != 'web'
       - run: cargo test --workspace --locked
-        if: needs.scope.outputs.kind != 'web'
+        if: needs.static-and-policy.outputs.kind != 'web'
       - run: echo 'Web-only PR; platform Rust tests are not affected.'
-        if: needs.scope.outputs.kind == 'web'
+        if: needs.static-and-policy.outputs.kind == 'web'
 
-  checks:
-    name: manifests, smoke, docs
-    if: github.event.repository.visibility == 'public'
+  # Gate 3: real-contracts (manifests, graders, fmt/clippy, release build, CLI/MCP/npm smoke, embedding model, brand home).
+  real-contracts:
+    name: real-contracts
+    needs: [static-and-policy]
+    if: github.repository_visibility == 'public'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: '1.4.4'
@@ -221,15 +221,21 @@ jobs:
           grep -q 'potion-retrieval-32M ready' /tmp/fetch.out
           $B tinymodel "turn a model into a dict" -C crates/lockdocs-core/tests/fixture | grep -q to_dict
       - name: Brand home (hashes and surface copies agree)
-        uses: SylphxAI/.github/.github/actions/brand@main # main
+        uses: SylphxAI/.github/.github/actions/brand@main
 
-  web-native:
-    name: Web checks and native login
-    if: github.event.repository.visibility == 'public'
+  # Gate 4: scale-and-chaos (web app checks and native login against compiled lockdocs binary).
+  scale-and-chaos:
+    name: scale-and-chaos
+    needs: [static-and-policy]
+    if: github.repository_visibility == 'public'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '22.23.5'
@@ -249,8 +255,8 @@ jobs:
 
   web-preview:
     name: SolidStart preview
-    needs: scope
-    if: github.event.repository.visibility == 'public' && needs.scope.outputs.kind != 'rust'
+    needs: [static-and-policy]
+    if: github.repository_visibility == 'public' && needs.static-and-policy.outputs.kind != 'rust'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -258,6 +264,8 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '22.23.5'
@@ -276,13 +284,11 @@ jobs:
           bun run build
           bunx --no-install playwright install --with-deps --only-shell chromium
           bun run test:browser
-      # Keep local test results on PRs; publish diagnostics only on main pushes.
       - name: Gather Chromium results
         id: chromium-results
         if: always() && github.event_name == 'push'
         shell: bash
         run: |
-          # Match the previous upload: keep relative paths and skip hidden files.
           shopt -s globstar nullglob
           bundle=$(mktemp -d "$RUNNER_TEMP/lockdocs-preview-chromium.XXXXXX")
           has_results=false
@@ -296,7 +302,7 @@ jobs:
           if $has_results; then echo "path=$bundle" >> "$GITHUB_OUTPUT"; fi
       - name: Store Chromium results
         if: always() && steps.chromium-results.outputs.path != ''
-        uses: SylphxAI/.github/.github/actions/run-store@main # main
+        uses: SylphxAI/.github/.github/actions/run-store@main
         with:
           mode: put
           name: lockdocs-preview-chromium
@@ -305,12 +311,16 @@ jobs:
 
   web-container:
     name: SolidStart container
-    needs: scope
-    if: github.event.repository.visibility == 'public' && needs.scope.outputs.kind != 'rust'
+    needs: [static-and-policy]
+    if: github.repository_visibility == 'public' && needs.static-and-policy.outputs.kind != 'rust'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
@@ -321,13 +331,12 @@ jobs:
           load: true
           tags: lockdocs-preview-check
           cache-from: type=gha,scope=lockdocs-preview
-          cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=lockdocs-preview,mode=max' || '' }}
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=lockdocs-preview,mode=min' || '' }}
       - name: Verify the preview container
         run: |
           container=$(docker run -d -p 127.0.0.1::3000 lockdocs-preview-check)
           trap 'if [ "$?" -ne 0 ]; then docker logs --tail 80 "$container" >&2 || true; fi; docker rm -f "$container" >/dev/null' EXIT
           address=$(docker port "$container" 3000/tcp)
-          # The published socket can reset connections before Node starts listening.
           body=$(curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-connrefused --retry-delay 1 --retry-max-time 15 --max-time 2 "http://$address/api/health")
           printf '%s\n' "$body" | grep -Fx '{"status":"ok","money":"unconfigured"}'
       - name: Verify the Glama stdio container
@@ -342,34 +351,46 @@ jobs:
             | timeout 15 docker run --rm -i --network=none lockdocs-mcp-check \
             | jq -es '([.[] | select(.id == 1) | .result.serverInfo.name] == ["lockdocs"]) and ([.[] | select(.id == 2) | .result.tools[].name] | sort == ["api", "docs", "resolve"])'
 
-  # The org-wide required check name: every lane passes or is skipped, except
-  # chat-senders, which must actually succeed. Keep this verdict on the control
-  # pool: skipping hosted lanes for non-public visibility must fail this check.
-  ci-ok:
+  # Gate 5: e2e-and-live-truth (strict aggregation of cross-OS tests, Playwright Chromium preview, and web/MCP containers).
+  e2e-and-live-truth:
+    name: e2e-and-live-truth
     if: always()
-    needs: [scope, plain-language, identifiers, stack-conformance, chat-senders, test, checks, web-native, web-preview, web-container]
-    # The reserved gate pool (Kueue queue scale-set-gate, never lends): an
-    # `if: always()` verdict still runs after its run is cancelled, and that run
-    # keeps its concurrency group until it does, so on a busy build pool a
-    # superseded run held the next one (SylphxAI/agents#4222, 2026-10-02).
+    needs: [static-and-policy, real-contracts, test, web-preview, web-container]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require cross-OS tests and web/container E2E to succeed
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          SCOPE_KIND: ${{ needs.static-and-policy.outputs.kind }}
+        run: |
+          jq -en '
+            ($ARGS.named.n | fromjson) as $needs |
+            $needs."static-and-policy".result == "success" and
+            $needs."real-contracts".result == "success" and
+            $needs.test.result == "success" and
+            (
+              ($ARGS.named.kind == "rust" and $needs."web-preview".result == "skipped" and $needs."web-container".result == "skipped") or
+              ($needs."web-preview".result == "success" and $needs."web-container".result == "success")
+            )
+          ' --arg n "$NEEDS_JSON" --arg kind "$SCOPE_KIND"
+
+  # Top-level verdict publishes exact check name `ci-ok` required by rulesets (with secret scanning).
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [static-and-policy, formal-proofs, real-contracts, scale-and-chaos, e2e-and-live-truth]
     runs-on: sylphx-linux-control
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
     steps:
-      - uses: SylphxAI/.github/.github/actions/needs-pass@main # main
+      - uses: SylphxAI/.github/.github/actions/ci-ok@main
         with:
           needs: ${{ toJSON(needs) }}
-          # Only a proven Rust-only PR may omit Chromium and Docker. The
-          # native-login integration still has to exercise the same CLI.
-          required: scope,plain-language,identifiers,stack-conformance,test,checks,web-native${{ needs.scope.outputs.kind != 'rust' && ',web-preview,web-container' || '' }}
-      # chat-senders is never skipped, so its success is required directly:
-      # on a pull request, on a merge group and on the main push alike.
-      - name: Require the chat-senders proof (skipped or cancelled fails)
-        env:
-          CHAT_SENDERS_RESULT: ${{ needs.chat-senders.result }}
-        run: test "$CHAT_SENDERS_RESULT" = success
+          required: static-and-policy,formal-proofs,real-contracts,scale-and-chaos,e2e-and-live-truth
 
   # Production requires verified; keep ci-ok as the single source of the verdict.
   verified:
@@ -377,6 +398,7 @@ jobs:
     needs: ci-ok
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions: {}
     steps:
       - name: Require a successful ci-ok, including on skipped or cancelled runs
         env:

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "path": "crates/lockdocs-core/src/upstream/tests/release_fetch.rs",
+      "test": "real_gitlab_release_docs",
+      "reason": "Exercises live gitlab.com smart-HTTP and archive endpoints; excluded from offline CI runners.",
+      "reviewed_at": "2026-12-21",
+      "expires_at": "2027-03-19"
+    }
+  ]
+}

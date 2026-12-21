@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { liveOpsMetadata } from "../src/lib/liveops-metadata";
 import {
+  assignOfferArm,
   clearOfferPinCookie,
   formatOfferPinCookie,
   presentPricingOffer,
@@ -31,6 +32,7 @@ function signedEnvelope(version: number, overrides: Record<string, unknown> = {}
     layers: [{
       layer_id: "pricing-offer",
       knobs: [{
+        kind: "discrete_variant", default_variant: "control",
         knob_id: "pricing.offerEmphasis",
         arms: [
           { arm_key: "control", weight_bps: 5000 },
@@ -41,6 +43,25 @@ function signedEnvelope(version: number, overrides: Record<string, unknown> = {}
     ...overrides,
   };
   return JSON.stringify({ manifest, signature: signLiveOpsManifestPayload(manifest, SALT) });
+}
+
+function decision(subject: string, version: number, price = 12000) {
+  const arm = assignOfferArm(verifySignedManifest(signedEnvelope(version), SALT)!, SALT, subject);
+  const key = "lockdocs_pro_seat_year";
+  const offer = {
+    slot_id: "pricing", sku: key, entitlement: { feature_key: key, tier: "pro" },
+    cadence: { kind: "annual10x", monthly_equivalent_minor: 1200 }, incentive: { kind: "none" },
+    pricing: { currency: "USD", price_key: key, list_price_minor: price, due_now_minor: price,
+      renewal_price_minor: price, renewal_period_days: 365, hard_cogs_floor_minor: 1 },
+  };
+  const data = {
+    manifest_version: version, list_price_parity_locked: true, in_holdout: arm === "holdout",
+    assignments: { "pricing.offerEmphasis": {
+      layer_id: "pricing-offer", kind: "discrete_variant", arm_key: arm === "holdout" ? "control" : arm,
+      payload: { offer_v1: offer },
+    } },
+  };
+  return { ...data, signature: signLiveOpsManifestPayload(data, SALT) };
 }
 
 function extractCookiePair(setCookie: string | undefined): string {
@@ -60,15 +81,21 @@ test("verifySignedManifest rejects tampered signatures, wrong product slugs, and
 test("Lockdocs offer_v1 preserves exhibited version across manifest rollout and sign-in, and checks currency parity", async () => {
   resetLiveOpsManifestCacheForTest();
   let liveVersion = 3;
+  const subjects: string[] = [];
   const exposures: Record<string, unknown>[] = [];
   const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     if (url.endsWith("/v1/liveops/runtime/manifest?mode=signed")) {
       return new Response(signedEnvelope(liveVersion), { status: 200 });
     }
+    const subject = new URL(url).searchParams.get("subject_id");
+    if (subject) {
+      subjects.push(subject);
+      return Response.json(decision(subject, liveVersion));
+    }
     if (url.endsWith("/v1/liveops/runtime/funnel-events")) {
       exposures.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-      return new Response("{}", { status: 200 });
+      return Response.json({ accepted: true, deduplicated: false, ...decision(subjects[0], liveVersion) });
     }
     throw new Error(`unexpected url: ${url}`);
   }) as typeof fetch;
@@ -105,6 +132,12 @@ test("Lockdocs offer_v1 preserves exhibited version across manifest rollout and 
   const resolvedUsd = resolveCheckoutLiveOps(checkoutReq, { storedChoice: "analytics_only" }, "USD", { env: ENV, nowSec: Math.floor((t0 + 60_000) / 1000) });
   assert.ok(resolvedUsd);
   assert.equal(resolvedUsd.manifestVersion, "3");
+  assert.deepEqual(subjects, [resolvedUsd.subjectId]);
+  assert.match(String(exposures[0].idempotency_key), /^pricing_offer:[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.deepEqual(exposures[0], {
+    subject_id: resolvedUsd.subjectId, manifest_version: 3, surface: "pricing", event_type: "pricing_view",
+    idempotency_key: exposures[0].idempotency_key, metadata: { currency: "USD", plan: "pro", billing_period: "annual" },
+  });
   assert.deepEqual(liveOpsMetadata({ servedLiveOps: resolvedUsd }, true), {
     liveops_product_slug: "lockdocs",
     liveops_subject_id: resolvedUsd.subjectId,
@@ -150,4 +183,44 @@ test("Lockdocs offer_v1 omits assignment and clears pin on rejected consent, GPC
   });
   assert.equal(resolveCheckoutLiveOps(unexhibitedReq, { storedChoice: "granted" }, "USD", { env: ENV, nowSec }), undefined);
   assert.equal(readPinnedOffer(new Request("https://lockdocs.sylphx.com/", { headers: { Cookie: `${validCookie}X` } }), SALT, nowSec), null);
+});
+
+test("failed refresh or exposure cannot create a new checkout pin", async () => {
+  const request = new Request("https://lockdocs.sylphx.com/api/billing/liveops-offer", {
+    headers: { Cookie: signalChoiceCookie + "=analytics_only" },
+  });
+  for (const failure of ["unsigned", "invalid", "manifest timeout", "bad decision", "price mismatch", "event timeout", "event rejected", "event excluded"]) {
+    resetLiveOpsManifestCacheForTest();
+    let events = 0;
+    const send = (async (url: unknown, init?: RequestInit) => {
+      const subject = new URL(String(url)).searchParams.get("subject_id");
+      if (subject) {
+        const data = decision(subject, events ? 4 : 3, events && failure === "price mismatch" ? 11999 : 12000);
+        if (events && failure === "bad decision") data.signature = "";
+        return Response.json(data);
+      }
+      if (init?.method === "POST") {
+        events++;
+        const data = decision(JSON.parse(String(init.body)).subject_id, events === 1 ? 3 : 4);
+        if (events === 1) return Response.json({ ...data, accepted: true });
+        if (failure === "event excluded") return Response.json({ ...data, accepted: true, excluded: true });
+        if (failure === "event timeout") throw new DOMException("timeout", "TimeoutError");
+        return new Response(null, { status: 503 });
+      }
+      if (events === 0) return new Response(signedEnvelope(3));
+      if (failure === "manifest timeout") throw new DOMException("timeout", "TimeoutError");
+      const envelope = JSON.parse(signedEnvelope(4));
+      if (failure === "unsigned") delete envelope.signature;
+      if (failure === "invalid") envelope.signature = "0".repeat(64);
+      return Response.json(envelope);
+    }) as typeof fetch;
+    const first = await presentPricingOffer(request, "USD", true, { env: ENV, send, nowMs: 100_000 });
+    assert.ok(first.setCookie);
+    // A different visitor arrives after freshness expires but within the old stale window.
+    const result = await presentPricingOffer(request, "USD", true, { env: ENV, send, nowMs: 140_000 });
+    assert.deepEqual(result, {
+      exposed: false, variant: "control", manifestVersion: null, currency: "USD", reusedPin: false,
+    }, failure);
+    assert.equal(events, failure.startsWith("event") ? 2 : 1, failure);
+  }
 });

@@ -37,8 +37,8 @@ export default function Pricing() {
   onMount(() => setLocales(navigator.languages));
   createEffect(() => {
     const code = currency();
+    setOfferState({ variant: "control", version: null });
     if (!analytics.ready()) {
-      setOfferState({ variant: "control", version: null });
       return;
     }
     const controller = new AbortController();
@@ -58,6 +58,10 @@ export default function Pricing() {
       })
       .catch(() => { /* LiveOps presentation is optional and never blocks checkout */ });
   });
+  const proBenefits = () => {
+    const [free, reports, docs] = [text("Everything in Free", "包含免費版的所有功能"), text("Upgrade Reports with call-site citations", "升級報告，附上受影響的呼叫位置"), text("Private Package Docs", "私有套件文件")];
+    return offerState().variant === "upgrade_proof" ? [reports, free, docs] : [free, reports, docs];
+  };
   const numberLocale = () => locale() === "en" ? locales() : locale();
   const whole = createMemo(() => new Intl.NumberFormat(numberLocale()));
   const money = (value: number, code = currency()) => prefixes[code] + whole().format(value);
@@ -83,7 +87,7 @@ export default function Pricing() {
     <div class="page-intro pricing-intro"><div class="kicker"><span/> {text("LOCKDOCS PLANS", "LOCKDOCS 方案")}</div><h1>{text("Know what breaks before you upgrade.", "升級前，先找出受影響的程式碼")}</h1><p>{regional() ? t().ProA : text("Exact-version docs are free. Pro adds call-site upgrade reports and private package docs.", "免費查閱指定版本的文件。Pro 提供附有呼叫位置的升級報告，以及私有套件文件。")}</p></div>
     <nav class="segmented currency-picker" aria-label={text("Billing currency", "付款幣別")}><For each={currencies}>{(code) => <a aria-current={code === currency() ? "page" : undefined} href={carryCampaign(currencyHref(code))}>{code}</a>}</For></nav>
     <div class="plan-grid">
-      <article class="surface plan plan-pro" data-offer-variant={offerState().variant} data-offer-version={offerState().version ?? undefined}><div class="plan-label">{text("PAID PLAN", "付費方案")}</div><h2>Lockdocs Pro</h2><div class="plan-price">{annual()}{text(...perYear)}</div><p class="plan-total">{text(...annualBilling)}</p><ul class="check-list"><For each={[text("Everything in Free", "包含免費版的所有功能"), text("Upgrade Reports with call-site citations", "升級報告，附上受影響的呼叫位置"), text("Private Package Docs", "私有套件文件")]}>{(item) => <li><Check size={17}/>{item}</li>}</For></ul>
+      <article class="surface plan plan-pro" data-offer-variant={offerState().variant} data-offer-version={offerState().version ?? undefined}><div class="plan-label">{text("PAID PLAN", "付費方案")}</div><h2>Lockdocs Pro</h2><div class="plan-price">{annual()}{text(...perYear)}</div><p class="plan-total">{text(...annualBilling)}</p><ul class="check-list"><For each={proBenefits()}>{(item) => <li><Check size={17}/>{item}</li>}</For></ul>
       {query.billing === "unavailable" && <p role="status" class="notice">{regional() ? t().Unavailable : text("Checkout isn’t available right now. No payment was confirmed here.", "目前無法結帳，尚未確認任何付款。")}</p>}
       {entitlement()?.entitled ? <Link class="button primary" href="/dashboard">{text("Manage Pro", "管理 Pro")} <ArrowRight size={16}/></Link> : !session() ? <>
         <Link class="button primary" href={carryCampaign(signInHref(returnPath()))} aria-describedby="pricing-sign-in-next"

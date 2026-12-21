@@ -21,7 +21,7 @@ the pinned version and cheap in tokens and time. Layout and release flow:
 
 - `cargo test -p lockdocs-core`, then `cargo test --workspace`; format with
   `rustfmt --edition 2021` (see `rustfmt.toml`).
-- Ranking changes are judged on the whole benchmark (`bench.yml`, which installs
+- Ranking changes are judged on the whole benchmark (`ci.yml`, which installs
   real packages, so run it in CI), never on one question.
 - CI also runs `scripts/check-version.ts`, `scripts/check-capabilities.ts`,
   `scripts/check-tagline.ts` and `scripts/check-readme-links.ts` (README URLs must be absolute for npm). One version everywhere: `bun scripts/set-version.ts`.

@@ -151,3 +151,35 @@ test("Lockdocs offer_v1 omits assignment and clears pin on rejected consent, GPC
   assert.equal(resolveCheckoutLiveOps(unexhibitedReq, { storedChoice: "granted" }, "USD", { env: ENV, nowSec }), undefined);
   assert.equal(readPinnedOffer(new Request("https://lockdocs.sylphx.com/", { headers: { Cookie: `${validCookie}X` } }), SALT, nowSec), null);
 });
+
+test("failed refresh or exposure cannot create a new checkout pin", async () => {
+  const request = new Request("https://lockdocs.sylphx.com/api/billing/liveops-offer", {
+    headers: { Cookie: signalChoiceCookie + "=analytics_only" },
+  });
+  for (const failure of ["unsigned", "invalid", "manifest timeout", "event timeout", "event rejected"]) {
+    resetLiveOpsManifestCacheForTest();
+    let events = 0;
+    const send = (async (_url: unknown, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        events++;
+        if (events === 1) return new Response("{}");
+        if (failure === "event timeout") throw new DOMException("timeout", "TimeoutError");
+        return new Response(null, { status: 503 });
+      }
+      if (events === 0) return new Response(signedEnvelope(3));
+      if (failure === "manifest timeout") throw new DOMException("timeout", "TimeoutError");
+      const envelope = JSON.parse(signedEnvelope(4));
+      if (failure === "unsigned") delete envelope.signature;
+      if (failure === "invalid") envelope.signature = "0".repeat(64);
+      return Response.json(envelope);
+    }) as typeof fetch;
+    const first = await presentPricingOffer(request, "USD", true, { env: ENV, send, nowMs: 100_000 });
+    assert.ok(first.setCookie);
+    // A different visitor arrives after freshness expires but within the old stale window.
+    const result = await presentPricingOffer(request, "USD", true, { env: ENV, send, nowMs: 140_000 });
+    assert.deepEqual(result, {
+      exposed: false, variant: "control", manifestVersion: null, currency: "USD", reusedPin: false,
+    }, failure);
+    assert.equal(events, failure.startsWith("event") ? 2 : 1, failure);
+  }
+});

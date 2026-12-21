@@ -43,7 +43,6 @@ export type OfferPresentationResult = {
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const FRESH_TTL_MS = 30_000;
-const STALE_TTL_MS = 120_000;
 const FETCH_TIMEOUT_MS = 600;
 const FUNNEL_TIMEOUT_MS = 750;
 const PIN_PATTERN = /^([a-f0-9]{32})\.([0-9]{10})\.([1-9]\d{0,8})\.(control|upgrade_proof|holdout)\.([A-Z]{3})\.([A-Za-z0-9_-]{43})$/;
@@ -279,9 +278,6 @@ export async function fetchActiveManifest(
   } catch {
     /* Growth unavailability must never delay or fail pricing/checkout */
   }
-  if (manifestCache && manifestCache.key === cacheKey && nowMs - manifestCache.fetchedAtMs < STALE_TTL_MS) {
-    return manifestCache.manifest;
-  }
   return null;
 }
 
@@ -289,7 +285,7 @@ async function reportOfferExposure(
   config: LiveOpsConfig,
   pin: { subjectId: string; manifestVersion: number; arm: OfferArm; currency: BillingCurrency },
   send: typeof fetch,
-): Promise<void> {
+): Promise<boolean> {
   try {
     const response = await send(`${config.baseUrl}/v1/liveops/runtime/funnel-events`, {
       method: "POST",
@@ -308,8 +304,9 @@ async function reportOfferExposure(
       }),
     });
     await response.body?.cancel();
+    return response.ok;
   } catch {
-    /* Best-effort exposure never blocks pricing */
+    return false;
   }
 }
 
@@ -355,7 +352,8 @@ export async function presentPricingOffer(
   const subjectId = subjectFromSeed(seed);
   const arm = assignOfferArm(manifest, config.signingSalt, subjectId);
   const expiry = nowSec + offerPinTtlSeconds;
-  await reportOfferExposure(config, { subjectId, manifestVersion: manifest.manifest_version, arm, currency }, send);
+  const accepted = await reportOfferExposure(config, { subjectId, manifestVersion: manifest.manifest_version, arm, currency }, send);
+  if (!accepted) return { exposed: false, variant: "control", manifestVersion: null, currency, reusedPin: false };
   const setCookie = formatOfferPinCookie(request, config.signingSalt, { seed, expiry, manifestVersion: manifest.manifest_version, arm, currency }, nowSec);
   return {
     exposed: true,

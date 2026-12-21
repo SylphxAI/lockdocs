@@ -33,6 +33,10 @@ termination_grace_seconds = 30
 env_isolation = "strict"
 watch_paths = ["apps/web/**", "docs/**", "config/money-catalogue.json", "Dockerfile.web", ".dockerignore", "sylphx.toml"]
 env = [
+  # Optional Hosting bindings; without both credentials LiveOps stays on control.
+  "GROWTH_LIVEOPS_SERVER_KEY",
+  "GROWTH_LIVEOPS_SIGNING_SALT",
+  "GROWTH_LIVEOPS_BASE_URL",
   "LOCKDOCS_APP_ORIGIN",
   "LOCKDOCS_TENANT_AUTH_ORIGIN",
   "LOCKDOCS_GA4_MEASUREMENT_ID",

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { parse } from "smol-toml";
 import { test } from "node:test";
 import { liveOpsMetadata } from "../src/lib/liveops-metadata";
 import {
@@ -223,4 +225,31 @@ test("failed refresh or exposure cannot create a new checkout pin", async () => 
     }, failure);
     assert.equal(events, failure.startsWith("event") ? 2 : 1, failure);
   }
+});
+
+test("strict web isolation passes LiveOps reader keys without requiring Hosting bindings", () => {
+  const blueprint = parse(readFileSync(new URL("../../../sylphx.toml", import.meta.url), "utf8"));
+  const services = blueprint.services as Array<{ name: string; env_isolation: string; env: string[] }>;
+  const web = services.find((service) => service.name === "web");
+  assert.equal(web?.env_isolation, "strict");
+  const reader = readFileSync(new URL("../src/lib/liveops-offer.ts", import.meta.url), "utf8");
+  const keys = new Set(Array.from(reader.matchAll(/env[.](GROWTH_LIVEOPS_[A-Z_]+)/g), ([, key]) => key));
+  assert.deepEqual(keys, new Set(Object.keys(ENV)));
+  assert.deepEqual(new Set(web?.env.filter((key) => key.startsWith("GROWTH_LIVEOPS_"))), keys);
+  for (const key of keys) assert.equal(Object.hasOwn(blueprint.env as object, key), false, key);
+});
+
+test("missing either LiveOps credential keeps consenting requests on control without network calls", async () => {
+  const request = new Request("https://lockdocs.sylphx.com/api/billing/liveops-offer", {
+    method: "POST",
+    headers: { Cookie: signalChoiceCookie + "=analytics_only" },
+  });
+  let calls = 0;
+  const send = async () => { calls++; return new Response(null, { status: 503 }); };
+  for (const env of [{}, { GROWTH_LIVEOPS_SIGNING_SALT: SALT }, { GROWTH_LIVEOPS_SERVER_KEY: SERVER_KEY }]) {
+    assert.deepEqual(await presentPricingOffer(request, "USD", true, { env, send }), {
+      exposed: false, variant: "control", manifestVersion: null, currency: "USD", reusedPin: false,
+    });
+  }
+  assert.equal(calls, 0);
 });

@@ -517,3 +517,11 @@ jobs:
         with:
           needs: ${{ toJSON(needs) }}
           required: static-and-policy,formal-proofs,real-contracts,scale-and-chaos,e2e-and-live-truth
+      - name: Require all five gates, including the Gate 5 matrix
+        if: always()
+        run: |
+          test "${{ needs.static-and-policy.result }}" = success
+          test "${{ needs.formal-proofs.result }}" = success
+          test "${{ needs.real-contracts.result }}" = success
+          test "${{ needs.scale-and-chaos.result }}" = success
+          test "${{ needs.e2e-and-live-truth.result }}" = success

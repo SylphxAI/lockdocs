@@ -197,7 +197,12 @@ mod tests {
         let mut creds = Creds::default();
         creds.push(Credential::new(u.origin(), Auth::Bearer("SECRET-TOKEN-1".into())));
         assert!(creds.for_url(&u).is_some());
-        for other in ["https://npm.corp.example:8443/", "https://npm.corp.example.evil.example/"] {
+        for other in [
+            "https://npm.corp.example:8443/",
+            "http://npm.corp.example/",
+            "https://evil.example/",
+            "https://npm.corp.example.evil.example/",
+        ] {
             assert!(creds.for_url(&Url::parse(other).unwrap()).is_none(), "{other}");
         }
         assert!(!format!("{creds:?}").contains("SECRET"));

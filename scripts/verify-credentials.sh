@@ -10,3 +10,8 @@ mv lean-4.37.1-linux toolchain
 export PATH="$tmp/toolchain/bin:$PATH"
 cd "$GITHUB_WORKSPACE"
 bash formal/credentials/verify.sh
+
+cargo install --locked kani-verifier --version '=0.68.0'
+cargo kani setup
+cargo kani -p lockdocs-core --lib --exact --harness private::auth::proofs::credential_isolation --output-format terse
+git diff --exit-code -- Cargo.lock

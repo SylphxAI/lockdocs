@@ -146,15 +146,8 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Install pinned Lean and verify both the policy and Rust implementation
-        run: |
-          bash scripts/verify-credentials.sh
-      - name: Check production credential isolation with Kani
-        run: |
-          cargo install --locked kani-verifier --version '=0.68.0'
-          cargo kani setup
-          cargo kani -p lockdocs-core --lib --exact --harness private::auth::proofs::credential_isolation --output-format terse
-          git diff --exit-code -- Cargo.lock
+      - name: Verify Lean proofs, Rust differential tests and Kani credential isolation
+        run: bash scripts/verify-credentials.sh
 
   # Gate 3: real-contracts (manifests, graders, fmt/clippy, release build, CLI/MCP/npm smoke, embedding model, brand home).
   real-contracts:

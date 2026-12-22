@@ -272,7 +272,7 @@ mod proofs {
         let len = |c: &Credential| c.path_prefix.as_deref().unwrap_or("").len();
         let first = eligible(a) && (!eligible(b) || len(a) > len(b));
         let second = eligible(b) && (!eligible(a) || len(b) >= len(a));
-        assert_eq!(selected.is_none(), !eligible(a) && !eligible(b));
+        assert_eq!(selected.is_some(), !eligible(a) && !eligible(b));
         assert_eq!(selected.is_some_and(|s| std::ptr::eq(s, &a.auth)), first);
         assert_eq!(selected.is_some_and(|s| std::ptr::eq(s, &b.auth)), second);
     }

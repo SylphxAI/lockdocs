@@ -7,7 +7,7 @@ permissions:
 jobs:
   verify:
     name: Verify Access (${{ matrix.declaration }})
-    if: github.event.repository.visibility == 'public'
+    if: github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     strategy:
@@ -34,4 +34,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: SylphxAI/.github/.github/actions/money-access-verify@main
+      - uses: SylphxAI/.github/.github/actions/money-access-verify@bcf083895f84b2ea69947511c9790698a6b4892b

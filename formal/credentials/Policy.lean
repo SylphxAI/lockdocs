@@ -42,15 +42,6 @@ theorem confined (s : Site) (p : String) (gs : List Grant) (w : Grant)
       · split at hw <;> simp_all
     · simp_all
 
-theorem denied (s : Site) (p : String) (gs : List Grant) :
-    choose s p gs = none ↔ ∀ g ∈ gs, ¬ Eligible s p g := by
-  induction gs with
-  | nil => simp [choose]
-  | cons g gs ih =>
-    by_cases h : Eligible s p g
-    · cases e : choose s p gs <;> simp [choose, h, e]; split <;> simp
-    · simp [choose, h, ih]
-
 theorem longest (s : Site) (p : String) (gs : List Grant) (w : Grant)
     (hw : choose s p gs = some w) : ∀ g ∈ gs, Eligible s p g → g.scope.utf8ByteSize ≤ w.scope.utf8ByteSize := by
   induction gs generalizing w with

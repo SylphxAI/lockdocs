@@ -2,10 +2,14 @@
 version = "2"
 
 [ci]
-merge = "direct"
+standard = "5-gate"
+merge = "queue"
 classes = ["release"]
-formal = "none"
-formal_reason = "Public offline library docs CLI, MCP server, and SolidStart web app (non-core Wave-2); cross-OS Rust tests, manifest/smoke/embedding checks, SolidStart unit/Playwright E2E, and web/MCP container smokes verify invariants."
+money_catalogue_workflows = ["money-catalogue.yml"]
+money_access_refusal_workflows = ["money-access-refusal.yml"]
+formal = "lean4"
+formal_oracle = "formal/credentials/Main.lean"
+formal_differential_test = "crates/lockdocs-core/tests/lean_differential.rs"
 
 [env]
 LOCKDOCS_APP_ORIGIN = { value = "https://lockdocs.sylphx.com" }

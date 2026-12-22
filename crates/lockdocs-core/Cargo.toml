@@ -36,3 +36,10 @@ zip = { version = "8", default-features = false, features = ["deflate-flate2-zli
 
 [dev-dependencies]
 tempfile = "3"
+
+[features]
+lean-oracle = []
+
+[[test]]
+name = "lean_differential"
+required-features = ["lean-oracle"]

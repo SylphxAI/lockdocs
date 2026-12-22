@@ -1,4 +1,4 @@
-# Records docs/public/img/demo.gif with VHS in CI (.github/workflows/demo.yml).
+# Records docs/public/img/demo.gif with VHS in CI (.github/workflows/ci.yml).
 # Captions in README.md:18 and docs/index.md (media) describe this script; change them together.
 Output docs/public/img/demo.gif
 Output docs/public/img/demo.mp4

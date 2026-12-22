@@ -334,8 +334,8 @@ describe('money catalogue workflow', () => {
 			expect(workflow.on.pull_request.paths).toContain(path)
 		}
 		expect(workflow.jobs.test.permissions?.['id-token']).toBeUndefined()
-		const catalogue = 'SylphxAI/.github/.github/actions/money-catalogue-apply@main'
-		const access = 'SylphxAI/.github/.github/actions/money-access-verify@main'
+		const catalogue = 'SylphxAI/.github/.github/actions/money-catalogue-apply@bcf083895f84b2ea69947511c9790698a6b4892b'
+		const access = 'SylphxAI/.github/.github/actions/money-access-verify@bcf083895f84b2ea69947511c9790698a6b4892b'
 		expect(workflow.jobs.test.steps.filter((step) => step.uses?.includes('/money-'))).toEqual([
 			{ uses: catalogue, with: { 'test-only': 'true' } },
 			{ uses: access, with: { 'test-only': 'true' } },
@@ -345,7 +345,7 @@ describe('money catalogue workflow', () => {
 		expect(workflow.jobs.production.needs).toBe('preview')
 		const publicRepo = "github.event.repository.visibility == 'public'"
 		expect(workflow.jobs.test.if).toBe(publicRepo)
-		expect(workflow.jobs.verify.if).toBe(`${publicRepo} && github.event_name == 'workflow_dispatch' && inputs.verify_only == true`)
+		expect(workflow.jobs.verify.if).toBe(`${publicRepo} && github.event_name == 'workflow_dispatch' && inputs.verify_only == true && github.ref == 'refs/heads/${defaultBranch}'`)
 		for (const job of [workflow.jobs.preview, workflow.jobs.production]) {
 			expect(job.if).toBe(`${publicRepo} && github.event_name != 'pull_request' && inputs.verify_only != true && github.ref == 'refs/heads/${defaultBranch}'`)
 			expect(job.steps.at(-1)).toEqual({ uses: catalogue })

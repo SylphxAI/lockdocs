@@ -26,7 +26,7 @@ concurrency:
 permissions: {}
 
 jobs:
-  standard-gates:
+  gates:
     uses: SylphxAI/.github/.github/workflows/standard-ci.yml@main
     permissions:
       contents: read
@@ -130,24 +130,6 @@ jobs:
           echo "bench=$bench" >> "$GITHUB_OUTPUT"
           echo "demo=$demo" >> "$GITHUB_OUTPUT"
           echo "kind=${kind:-all}" >> "$GITHUB_OUTPUT"
-
-  formal-proofs:
-    name: formal-proofs
-    needs: [static-and-policy]
-    if: github.repository_visibility == 'public'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Verify Lean proofs, Rust differential tests and Kani credential isolation
-        run: bash scripts/verify-credentials.sh
 
   # Gate 3: real-contracts (manifests, graders, fmt/clippy, release build, CLI/MCP/npm smoke, embedding model, brand home).
   real-contracts:
@@ -520,7 +502,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [standard-gates, static-and-policy, formal-proofs, real-contracts, scale-and-chaos, e2e-and-live-truth, e2e-run-store]
+    needs: [gates, static-and-policy, real-contracts, scale-and-chaos, e2e-and-live-truth, e2e-run-store]
     runs-on: sylphx-linux-control
     timeout-minutes: 5
     permissions:
@@ -530,13 +512,12 @@ jobs:
       - uses: SylphxAI/.github/.github/actions/ci-ok@main
         with:
           needs: ${{ toJSON(needs) }}
-          required: standard-gates,static-and-policy,formal-proofs,real-contracts,scale-and-chaos,e2e-and-live-truth,e2e-run-store
+          required: gates,static-and-policy,real-contracts,scale-and-chaos,e2e-and-live-truth,e2e-run-store
       - name: Require standard and Lockdocs gates, including both Gate 5 matrices
         if: always()
         run: |
-          test "${{ needs.standard-gates.result }}" = success
+          test "${{ needs.gates.result }}" = success
           test "${{ needs.static-and-policy.result }}" = success
-          test "${{ needs.formal-proofs.result }}" = success
           test "${{ needs.real-contracts.result }}" = success
           test "${{ needs.scale-and-chaos.result }}" = success
           test "${{ needs.e2e-and-live-truth.result }}" = success

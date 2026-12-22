@@ -43,3 +43,6 @@ lean-oracle = []
 [[test]]
 name = "lean_differential"
 required-features = ["lean-oracle"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

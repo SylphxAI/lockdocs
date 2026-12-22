@@ -26,7 +26,7 @@ concurrency:
 permissions: {}
 
 jobs:
-  gates:
+  standard-gates:
     uses: SylphxAI/.github/.github/workflows/standard-ci.yml@main
     permissions:
       contents: read
@@ -34,7 +34,7 @@ jobs:
       checks: read
       actions: read
     with:
-      conformance-mode: auto
+      conformance-mode: enforce
       static-cmd: cargo fmt --all --check
       formal-cmd: bash scripts/verify-credentials.sh
       contracts-cmd: python3 -B scripts/test-ensure-trusted-publishers.py
@@ -527,7 +527,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [gates, static-and-policy, formal-proofs, real-contracts, scale-and-chaos, e2e-and-live-truth, e2e-run-store]
+    needs: [standard-gates, static-and-policy, formal-proofs, real-contracts, scale-and-chaos, e2e-and-live-truth, e2e-run-store]
     runs-on: sylphx-linux-control
     timeout-minutes: 5
     permissions:
@@ -537,11 +537,11 @@ jobs:
       - uses: SylphxAI/.github/.github/actions/ci-ok@main
         with:
           needs: ${{ toJSON(needs) }}
-          required: gates,static-and-policy,formal-proofs,real-contracts,scale-and-chaos,e2e-and-live-truth,e2e-run-store
+          required: standard-gates,static-and-policy,formal-proofs,real-contracts,scale-and-chaos,e2e-and-live-truth,e2e-run-store
       - name: Require standard and Lockdocs gates, including both Gate 5 matrices
         if: always()
         run: |
-          test "${{ needs.gates.result }}" = success
+          test "${{ needs.standard-gates.result }}" = success
           test "${{ needs.static-and-policy.result }}" = success
           test "${{ needs.formal-proofs.result }}" = success
           test "${{ needs.real-contracts.result }}" = success

@@ -23,7 +23,64 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  trusted-ci:
+    if: github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - name: Require CI and its exact ci-ok job for this main push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions"
+          # Dispatch can retry publication, but cannot supply its own CI evidence.
+          while true; do
+            run=$(gh api "$api/workflows/ci.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA&per_page=1" --jq '.workflow_runs[0]')
+            if [[ -z "$run" || "$run" == null ]]; then sleep 20; continue; fi
+            jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .path == ".github/workflows/ci.yml" and .event == "push" and
+              .head_branch == "main" and .head_sha == $sha and .head_repository.full_name == $repo
+            ' <<< "$run"
+            if [[ $(jq -r .status <<< "$run") == completed ]]; then break; fi
+            sleep 20
+          done
+          jq -e '.conclusion == "success"' <<< "$run"
+          attempt=$(jq -r '"\(.id)/attempts/\(.run_attempt)"' <<< "$run")
+          gh api --paginate --slurp "$api/runs/$attempt/jobs?per_page=100" |
+            jq -e --arg sha "$GITHUB_SHA" '
+              [.[].jobs[] | select(.name == "ci-ok")] |
+              length == 1 and .[0].head_sha == $sha and
+              .[0].status == "completed" and .[0].conclusion == "success"
+            '
+
+      # mcp-kit checks canonical source before detecting a no-op. Leave retries
+      # from the original SHA and manual recovery to its strict source check.
+      - name: Skip npm versions already published from another commit
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          publish=true
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            version=$(gh api "repos/$GITHUB_REPOSITORY/contents/packages/lockdocs/package.json?ref=$GITHUB_SHA" \
+              -H 'Accept: application/vnd.github.raw+json' | jq -er '.version | strings | select(length > 0)')
+            publish=$(curl -fsS --retry 3 https://registry.npmjs.org/@sylphx%2flockdocs |
+              jq -r --arg v "$version" --arg sha "$GITHUB_SHA" '
+                if .name != "@sylphx/lockdocs" or (.versions | type) != "object" then error("invalid npm metadata")
+                else (.versions | has($v) | not) or .versions[$v].gitHead == $sha end')
+            [[ "$publish" == true || "$publish" == false ]]
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
   crates:
+    needs: trusted-ci
     # An owner enables this only after registry ownership and both trusted
     # publisher records have been confirmed. Landing this workflow publishes nothing.
     if: github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main' && vars.CRATES_IO_PUBLISH_ENABLED == 'true'
@@ -55,7 +112,8 @@ jobs:
         run: cargo publish --locked --workspace
 
   release:
-    if: github.event.repository.visibility == 'public'
+    needs: trusted-ci
+    if: github.event.repository.visibility == 'public' && needs.trusted-ci.outputs.publish == 'true'
     uses: SylphxAI/mcp-kit/.github/workflows/release.yml@7486f80909ce35b4d54f5a39ccb2064ed93bedab # mcp-kit #61
     permissions:
       actions: write
@@ -63,6 +121,7 @@ jobs:
       id-token: write
       packages: write
     with:
+      source-sha: ${{ github.sha }}
       kit-ref: ee5d7e5d9fd51422171e35c99c0c7a27ef2bb51f # mcp-kit #61
       name: lockdocs
       npm-package: '@sylphx/lockdocs'
@@ -105,7 +164,7 @@ jobs:
         PY
 
   package-managers:
-    needs: release
+    needs: [trusted-ci, release]
     if: github.event.repository.visibility == 'public'
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -132,8 +191,8 @@ jobs:
           scoop-bucket: SylphxAI/scoop-bucket
 
   wheels:
-    needs: release
-    if: ${{ !cancelled() && github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main' && needs.release.result == 'success' }}
+    needs: [trusted-ci, release]
+    if: ${{ !cancelled() && needs.trusted-ci.result == 'success' && github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main' && needs.release.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -169,8 +228,8 @@ jobs:
           retention-days: 3
 
   pypi:
-    needs: wheels
-    if: ${{ !cancelled() && github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main' && needs.wheels.result == 'success' && needs.wheels.outputs.built == 'true' }}
+    needs: [trusted-ci, wheels]
+    if: ${{ !cancelled() && needs.trusted-ci.result == 'success' && github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main' && needs.wheels.result == 'success' && needs.wheels.outputs.built == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pypi

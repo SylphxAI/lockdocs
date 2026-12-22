@@ -26,6 +26,23 @@ concurrency:
 permissions: {}
 
 jobs:
+  standard-gates:
+    uses: SylphxAI/.github/.github/workflows/standard-ci.yml@main
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      actions: read
+    with:
+      conformance-mode: enforce
+      static-cmd: cargo fmt --all --check
+      formal-cmd: bash scripts/verify-credentials.sh
+      contracts-cmd: python3 -B scripts/test-ensure-trusted-publishers.py
+      chaos-cmd: |
+        python3 -B bench/test_run.py
+        python3 -B bench/test_cloud.py
+      e2e-cmd: cargo test --locked -p lockdocs-core --test public_api
+
   # Gate 1: static-and-policy (trusted policy/lint/conformance + scope classifier only; zero PR repo code runs here).
   static-and-policy:
     name: static-and-policy
@@ -129,19 +146,8 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Install pinned Lean and verify both the policy and Rust implementation
-        run: |
-          set -euo pipefail
-          tmp=$(mktemp -d "$RUNNER_TEMP/lean.XXXXXXXX")
-          trap 'rm -rf "$tmp"' EXIT
-          cd "$tmp"
-          curl -fsSL --retry 3 https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst -o lean.zst
-          echo 'dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1  lean.zst' | sha256sum -c -
-          tar --zstd -xf lean.zst
-          mv lean-4.37.1-linux toolchain
-          export PATH="$tmp/toolchain/bin:$PATH"
-          cd "$GITHUB_WORKSPACE"
-          bash formal/credentials/verify.sh
+      - name: Verify Lean proofs, Rust differential tests and Kani credential isolation
+        run: bash scripts/verify-credentials.sh
 
   # Gate 3: real-contracts (manifests, graders, fmt/clippy, release build, CLI/MCP/npm smoke, embedding model, brand home).
   real-contracts:
@@ -514,7 +520,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [static-and-policy, formal-proofs, real-contracts, scale-and-chaos, e2e-and-live-truth, e2e-run-store]
+    needs: [standard-gates, static-and-policy, formal-proofs, real-contracts, scale-and-chaos, e2e-and-live-truth, e2e-run-store]
     runs-on: sylphx-linux-control
     timeout-minutes: 5
     permissions:
@@ -524,10 +530,11 @@ jobs:
       - uses: SylphxAI/.github/.github/actions/ci-ok@main
         with:
           needs: ${{ toJSON(needs) }}
-          required: static-and-policy,formal-proofs,real-contracts,scale-and-chaos,e2e-and-live-truth,e2e-run-store
-      - name: Require all five gates, including both Gate 5 matrices
+          required: standard-gates,static-and-policy,formal-proofs,real-contracts,scale-and-chaos,e2e-and-live-truth,e2e-run-store
+      - name: Require standard and Lockdocs gates, including both Gate 5 matrices
         if: always()
         run: |
+          test "${{ needs.standard-gates.result }}" = success
           test "${{ needs.static-and-policy.result }}" = success
           test "${{ needs.formal-proofs.result }}" = success
           test "${{ needs.real-contracts.result }}" = success

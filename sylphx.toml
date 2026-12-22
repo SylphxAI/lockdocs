@@ -10,6 +10,7 @@ money_access_refusal_workflows = ["money-access-refusal.yml"]
 formal = "lean4"
 formal_oracle = "formal/credentials/Main.lean"
 formal_differential_test = "crates/lockdocs-core/tests/lean_differential.rs"
+formal_kani = "crates/lockdocs-core/src/private/auth.rs"
 
 [env]
 LOCKDOCS_APP_ORIGIN = { value = "https://lockdocs.sylphx.com" }

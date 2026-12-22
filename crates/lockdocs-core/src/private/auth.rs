@@ -220,3 +220,60 @@ mod tests {
         assert_eq!(e[2].0, None);
     }
 }
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    fn origin() -> Origin {
+        Origin {
+            scheme: if kani::any() { "http" } else { "https" }.into(),
+            host: if kani::any() { "a" } else { "b" }.into(),
+            port: kani::any(),
+        }
+    }
+
+    fn grant(tag: &str) -> Credential {
+        let scope = match kani::any::<u8>() {
+            0 => None,
+            1 => Some(""),
+            2 => Some("/"),
+            3 => Some("/a"),
+            _ => Some("/b"),
+        };
+        Credential {
+            origin: origin(),
+            path_prefix: scope.map(String::from),
+            auth: Auth::Raw(tag.into()),
+        }
+    }
+
+    // Two independently scoped grants, both HTTP schemes, two hosts, all u16 ports.
+    // Check the returned reference, not just equality of secret values.
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn credential_isolation() {
+        let site = origin();
+        let url = Url {
+            scheme: site.scheme,
+            host: site.host,
+            port: site.port,
+            userinfo: None,
+            path: if kani::any() { "/ab" } else { "/b" }.into(),
+        };
+        let creds = Creds(vec![grant("x"), grant("y")]);
+        let selected = creds.for_url(&url);
+        let eligible = |c: &Credential| {
+            let prefix = c.path_prefix.as_deref().unwrap_or("");
+            c.origin.scheme == url.scheme && c.origin.host == url.host && c.origin.port == url.port && url.path.get(..prefix.len()) == Some(prefix)
+        };
+        let a = &creds.0[0];
+        let b = &creds.0[1];
+        let len = |c: &Credential| c.path_prefix.as_deref().unwrap_or("").len();
+        let first = eligible(a) && (!eligible(b) || len(a) > len(b));
+        let second = eligible(b) && (!eligible(a) || len(b) >= len(a));
+        assert_eq!(selected.is_none(), !eligible(a) && !eligible(b));
+        assert_eq!(selected.is_some_and(|s| std::ptr::eq(s, &a.auth)), first);
+        assert_eq!(selected.is_some_and(|s| std::ptr::eq(s, &b.auth)), second);
+    }
+}

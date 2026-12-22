@@ -252,6 +252,7 @@ jobs:
           bun run typecheck
           bun run lint
           LOCKDOCS_TEST_BINARY="$GITHUB_WORKSPACE/target/debug/lockdocs" bun run test
+  # Gate 5: only lanes that publish via run-store can request OIDC tokens.
   e2e-and-live-truth:
     name: e2e-and-live-truth (${{ matrix.lane }})
     needs: [static-and-policy]
@@ -267,17 +268,10 @@ jobs:
             os: macos-latest
           - lane: windows
             os: windows-latest
-          - lane: browser
-            os: ubuntu-latest
           - lane: container
-            os: ubuntu-latest
-          - lane: benchmark
-            os: ubuntu-latest
-          - lane: demo
             os: ubuntu-latest
     permissions:
       contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: contains(fromJSON('["linux","macos","windows"]'), matrix.lane) && needs.static-and-policy.outputs.kind != 'web'
@@ -291,6 +285,57 @@ jobs:
         if: contains(fromJSON('["linux","macos","windows"]'), matrix.lane) && needs.static-and-policy.outputs.kind != 'web'
       - run: echo 'Web-only PR; platform Rust tests are not affected.'
         if: contains(fromJSON('["linux","macos","windows"]'), matrix.lane) && needs.static-and-policy.outputs.kind == 'web'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: matrix.lane == 'container' && needs.static-and-policy.outputs.kind != 'rust'
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: matrix.lane == 'container' && needs.static-and-policy.outputs.kind != 'rust'
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: matrix.lane == 'container' && needs.static-and-policy.outputs.kind != 'rust'
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: "false"
+        with:
+          context: .
+          file: Dockerfile.web
+          load: true
+          tags: lockdocs-preview-check
+          cache-from: type=gha,scope=lockdocs-preview
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=lockdocs-preview,mode=min' || '' }}
+      - name: Verify the preview container
+        if: matrix.lane == 'container' && needs.static-and-policy.outputs.kind != 'rust'
+        run: |
+          container=$(docker run -d -p 127.0.0.1::3000 lockdocs-preview-check)
+          trap 'if [ "$?" -ne 0 ]; then docker logs --tail 80 "$container" >&2 || true; fi; docker rm -f "$container" >/dev/null' EXIT
+          address=$(docker port "$container" 3000/tcp)
+          body=$(curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-connrefused --retry-delay 1 --retry-max-time 15 --max-time 2 "http://$address/api/health")
+          printf '%s\n' "$body" | grep -Fx '{"status":"ok","money":"unconfigured"}'
+      - name: Verify the Glama stdio container
+        if: matrix.lane == 'container' && needs.static-and-policy.outputs.kind != 'rust'
+        run: |
+          set -euo pipefail
+          docker build --file Dockerfile --tag lockdocs-mcp-check .
+          printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | (cat; sleep 2) \
+            | timeout 15 docker run --rm -i --network=none lockdocs-mcp-check \
+            | jq -es '([.[] | select(.id == 1) | .result.serverInfo.name] == ["lockdocs"]) and ([.[] | select(.id == 2) | .result.tools[].name] | sort == ["api", "docs", "resolve"])'
+
+  e2e-run-store:
+    name: e2e-run-store (${{ matrix.lane }})
+    needs: [static-and-policy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [browser, benchmark, demo]
+    permissions:
+      contents: read
+      id-token: write
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: matrix.lane == 'browser' && needs.static-and-policy.outputs.kind != 'rust'
         with:
@@ -341,44 +386,6 @@ jobs:
           name: lockdocs-preview-chromium
           path: ${{ steps.chromium-results.outputs.path }}
           retention-days: 1
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: matrix.lane == 'container' && needs.static-and-policy.outputs.kind != 'rust'
-        with:
-          persist-credentials: false
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        if: matrix.lane == 'container' && needs.static-and-policy.outputs.kind != 'rust'
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        if: matrix.lane == 'container' && needs.static-and-policy.outputs.kind != 'rust'
-        env:
-          DOCKER_BUILD_RECORD_UPLOAD: "false"
-        with:
-          context: .
-          file: Dockerfile.web
-          load: true
-          tags: lockdocs-preview-check
-          cache-from: type=gha,scope=lockdocs-preview
-          cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=lockdocs-preview,mode=min' || '' }}
-      - name: Verify the preview container
-        if: matrix.lane == 'container' && needs.static-and-policy.outputs.kind != 'rust'
-        run: |
-          container=$(docker run -d -p 127.0.0.1::3000 lockdocs-preview-check)
-          trap 'if [ "$?" -ne 0 ]; then docker logs --tail 80 "$container" >&2 || true; fi; docker rm -f "$container" >/dev/null' EXIT
-          address=$(docker port "$container" 3000/tcp)
-          body=$(curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-connrefused --retry-delay 1 --retry-max-time 15 --max-time 2 "http://$address/api/health")
-          printf '%s\n' "$body" | grep -Fx '{"status":"ok","money":"unconfigured"}'
-      - name: Verify the Glama stdio container
-        if: matrix.lane == 'container' && needs.static-and-policy.outputs.kind != 'rust'
-        run: |
-          set -euo pipefail
-          docker build --file Dockerfile --tag lockdocs-mcp-check .
-          printf '%s\n' \
-            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
-            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
-            | (cat; sleep 2) \
-            | timeout 15 docker run --rm -i --network=none lockdocs-mcp-check \
-            | jq -es '([.[] | select(.id == 1) | .result.serverInfo.name] == ["lockdocs"]) and ([.[] | select(.id == 2) | .result.tools[].name] | sort == ["api", "docs", "resolve"])'
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: matrix.lane == 'benchmark' && needs.static-and-policy.outputs.bench == 'true'
@@ -506,7 +513,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [static-and-policy, formal-proofs, real-contracts, scale-and-chaos, e2e-and-live-truth]
+    needs: [static-and-policy, formal-proofs, real-contracts, scale-and-chaos, e2e-and-live-truth, e2e-run-store]
     runs-on: sylphx-linux-control
     timeout-minutes: 5
     permissions:
@@ -516,8 +523,8 @@ jobs:
       - uses: SylphxAI/.github/.github/actions/ci-ok@main
         with:
           needs: ${{ toJSON(needs) }}
-          required: static-and-policy,formal-proofs,real-contracts,scale-and-chaos,e2e-and-live-truth
-      - name: Require all five gates, including the Gate 5 matrix
+          required: static-and-policy,formal-proofs,real-contracts,scale-and-chaos,e2e-and-live-truth,e2e-run-store
+      - name: Require all five gates, including both Gate 5 matrices
         if: always()
         run: |
           test "${{ needs.static-and-policy.result }}" = success
@@ -525,3 +532,4 @@ jobs:
           test "${{ needs.real-contracts.result }}" = success
           test "${{ needs.scale-and-chaos.result }}" = success
           test "${{ needs.e2e-and-live-truth.result }}" = success
+          test "${{ needs.e2e-run-store.result }}" = success

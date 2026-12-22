@@ -43,7 +43,7 @@ theorem confined (s : Site) (p : String) (gs : List Grant) (w : Grant)
     · simp_all
 
 theorem denied (s : Site) (p : String) (gs : List Grant) :
-    choose s p gs = none ↔ ∀ g ∈ gs, ¬ Eligible s p g := by
+    choose s p gs ≠ none ↔ ∀ g ∈ gs, ¬ Eligible s p g := by
   induction gs with
   | nil => simp [choose]
   | cons g gs ih =>

@@ -252,7 +252,7 @@ mod proofs {
     // Check the returned reference, not just equality of secret values.
     #[kani::proof]
     #[kani::unwind(8)]
-    fn credential_isolation() {
+    fn renamed_credential_isolation() {
         let site = origin();
         let url = Url {
             scheme: site.scheme,

@@ -19,6 +19,8 @@ npx -y @sylphx/lockdocs setup
 [![MCP Registry](https://mark.sylphx.com/badge/MCP%20Registry-io.github.SylphxAI%2Flockdocs-42d6a4)](https://registry.modelcontextprotocol.io/v0/servers?search=lockdocs)
 [![Glama MCP Server Quality Score](https://glama.ai/mcp/servers/SylphxAI/lockdocs/badges/score.svg)](https://glama.ai/mcp/servers/SylphxAI/lockdocs)
 [![License: MIT](https://mark.sylphx.com/badge/license-MIT-ffb454)](https://github.com/SylphxAI/lockdocs/blob/main/LICENSE) <!-- repomap:agent-ready -->[![agent-ready 94/100](https://mark.sylphx.com/badge/agent--ready-94%2F100-brightgreen)](https://github.com/SylphxAI/repomap#agent-readiness-score)<!-- /repomap:agent-ready -->
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-sylphxai-lockdocs-f137fae0/badge.svg)](https://www.tensorblock.co/mcp/servers/github-sylphxai-lockdocs-f137fae0)
+
 
 [Docs](https://lockdocs.sylphx.com/?utm_source=github&utm_medium=readme&utm_content=nav) · [Playground](https://lockdocs.sylphx.com/playground?utm_source=github&utm_medium=readme&utm_content=nav) · [Pro, US$120/yr](https://lockdocs.sylphx.com/pricing?utm_source=github&utm_medium=readme&utm_content=nav) · [Quickstart](https://github.com/SylphxAI/lockdocs#quickstart) · [Tools](https://github.com/SylphxAI/lockdocs#what-your-agent-gets) · [Benchmarks](https://github.com/SylphxAI/lockdocs#benchmarks) · [Compare](https://github.com/SylphxAI/lockdocs#how-it-compares) · [How it works](https://github.com/SylphxAI/lockdocs#how-it-works)
 

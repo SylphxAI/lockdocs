@@ -1,5 +1,8 @@
-/** Retired public paths and the canonical page each one moved to. */
-export const legacyAliases = new Map([["/guide/quickstart", "/guide"], ["/reference/cli", "/reference"], ["/recover", "/dashboard"]]);
+/** Public aliases and the canonical page each one moved to. */
+export const legacyAliases = new Map([
+  ["/terms", "/legal/terms"], ["/privacy", "/legal/privacy"],
+  ["/guide/quickstart", "/guide"], ["/reference/cli", "/reference"], ["/recover", "/dashboard"],
+]);
 // Shipped CLIs print /recover as their licence-recovery link, so browsers must not cache that redirect for good.
 const uncached = new Set(["/recover"]);
 

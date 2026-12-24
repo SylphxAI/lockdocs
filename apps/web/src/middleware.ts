@@ -15,9 +15,6 @@ export default createMiddleware({ onRequest: (event) => {
   if (checkoutReturn) event.response.headers.set("Cache-Control", "private, no-store");
   event.response.headers.set("X-Frame-Options", path === "/api/analytics/tag" ? "SAMEORIGIN" : "DENY");
   if (event.request.method === "GET" || event.request.method === "HEAD") {
-    if (path === "/privacy" || path === "/privacy/") {
-      return new Response(null, { status: 308, headers: { Location: "/legal/privacy" } });
-    }
     const normalized = pagePath(path);
     const canonical = normalized.replace(/^\/zh-Hant(?=\/|$)/, "/zh-TW");
     if (canonical !== normalized && chinesePaths.includes(canonical)) {

@@ -79,11 +79,11 @@ function checkoutKey(plan: string, subject: string, currency: string, surface: s
   return "lockdocs-" + plan + "-" + createHash("sha256").update(JSON.stringify([subject, currency, surface, intent])).digest("hex");
 }
 
-function stripeUrl(url: unknown, host: "checkout.stripe.com" | "billing.stripe.com") {
+function checkoutUrl(url: unknown) {
   if (typeof url !== "string") return null;
   try {
     const location = new URL(url);
-    return location.origin === "https://" + host && !location.username && !location.password ? location : null;
+    return location.origin === "https://checkout.stripe.com" && !location.username && !location.password ? location : null;
   } catch {
     return null;
   }
@@ -168,7 +168,7 @@ export async function checkout(request: Request, locals?: unknown) {
     });
     if (response.ok) {
       const body = await response.json();
-      const location = stripeUrl(body?.url, "checkout.stripe.com");
+      const location = checkoutUrl(body?.url);
       if (location) {
         if (ga || signalEnabled) {
           const prefix = cfg.parent + "/checkout_sessions/";
@@ -234,35 +234,6 @@ export async function verifiedPaidCheckout(session: Session, sid: string) {
   } catch {
     return null;
   }
-}
-
-export async function portal(request: Request) {
-  const cfg = config();
-  if (!cfg || !authConfigured()) return privateJson({ error: "billing_unavailable" }, 503);
-  if (!sameOrigin(request, cfg.origin)) return privateJson({ error: "invalid_origin" }, 403);
-  const session = await getSession(request);
-  if (!session) return privateRedirect(new URL(signInHref("/dashboard"), cfg.origin));
-  try {
-    const headers = await endUserHeaders(cfg, session);
-    if (headers) {
-      const response = await providerFetch(resource(cfg, "portal_sessions:userCreate"), {
-        method: "POST",
-        headers: { ...headers, "content-type": "application/json" },
-        body: JSON.stringify({ subject: { end_user: session.id }, return_url: new URL("/dashboard", cfg.origin).href }),
-      });
-      if (response.ok) {
-        const location = stripeUrl((await response.json())?.url, "billing.stripe.com");
-        if (location) return privateRedirect(location);
-      } else if (response.status === 412) {
-        const problem = await response.json();
-        if (problem?.code === "INVALID_STATE" && Array.isArray(problem.details) &&
-          problem.details.length === 1 && problem.details[0]?.reason === "no_customer") {
-          return privateRedirect(new URL("/dashboard?billing=no_customer", cfg.origin));
-        }
-      }
-    }
-  } catch { /* Fail closed on upstream errors and unexpected data. */ }
-  return privateRedirect(new URL("/dashboard?billing=unavailable", cfg.origin));
 }
 
 export type Entitlement =

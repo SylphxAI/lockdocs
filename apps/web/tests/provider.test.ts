@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { test } from "node:test";
 import type { APIEvent } from "@solidjs/start/server";
-import { checkout, portal } from "../src/lib/money";
+import { checkout } from "../src/lib/money";
 import { POST as consent } from "../src/routes/api/cli/consent";
 import { POST as exchange } from "../src/routes/api/cli/exchange";
 
@@ -70,25 +70,6 @@ test("billing and CLI consent use verified account scope and separate provider c
   expected.push(inspect, { ...checkoutSession, status: 403, result: { code: "PERMISSION_DENIED" } });
   assert.equal((await checkout(post("/api/billing/checkout", { currency: "GBP" }))).headers.get("location"),
     origin + "/pricing?currency=GBP&billing=unavailable");
-
-  const portalSession: Expected = {
-    url: scoped("portal_sessions:userCreate"), method: "POST", bearer: "fixture.access", publicKey: true,
-    body: { subject: { end_user: subject }, return_url: origin + "/dashboard" },
-    result: { url: "https://billing.stripe.com/example" },
-  };
-  expected.push(inspect, token, portalSession);
-  assert.equal((await portal(post("/api/billing/portal", {}))).headers.get("location"), "https://billing.stripe.com/example");
-  const noCustomer = { code: "INVALID_STATE", details: [{ reason: "no_customer" }] };
-  for (const [status, result, notice] of [
-    [412, noCustomer, "no_customer"],
-    [412, { ...noCustomer, details: [...noCustomer.details, { reason: "processor_not_configured" }] }, "unavailable"],
-    [412, { ...noCustomer, details: [null] }, "unavailable"],
-    [412, { ...noCustomer, code: "PERMISSION_DENIED" }, "unavailable"],
-    [404, noCustomer, "unavailable"],
-  ] as const) {
-    expected.push(inspect, token, { ...portalSession, status, result });
-    assert.equal((await portal(post("/api/billing/portal", {}))).headers.get("location"), origin + "/dashboard?billing=" + notice);
-  }
 
   const verifier = randomBytes(32);
   const state = randomBytes(32).toString("base64url");

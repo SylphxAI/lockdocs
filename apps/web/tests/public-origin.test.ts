@@ -5,7 +5,6 @@ import { getCapabilities } from "../src/lib/auth";
 import { hasPublicOrigin } from "../src/lib/public-origin";
 import { GET as authGet, POST as authPost } from "../src/routes/api/auth/[...auth]";
 import { POST as checkout } from "../src/routes/api/billing/checkout";
-import { POST as portal } from "../src/routes/api/billing/portal";
 
 const origin = "https://lockdocs.sylphx.com";
 const service = "web.fixture.svc.cluster.local";
@@ -144,9 +143,6 @@ test("proxied auth handlers use the configured public origin and preserve OAuth 
   const signedOut = await checkout(buy({ ...headers, origin }));
   assert.equal(signedOut.status, 303);
   assert.equal(signedOut.headers.get("location"), origin + "/sign-in?next=%2Fpricing");
-  const signedOutPortal = await portal(event(ingress, "/api/billing/portal", { method: "POST", headers: { ...headers, origin } }));
-  assert.equal(signedOutPortal.status, 303);
-  assert.equal(signedOutPortal.headers.get("location"), origin + "/sign-in?next=%2Fdashboard");
   assert.equal((await checkout(buy({ ...headers, origin: "https://" + unexpected }))).status, 403);
   assert.equal((await checkout(buy(headers))).status, 403);
   assert.equal(provider.mock.callCount(), 3);

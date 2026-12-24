@@ -151,6 +151,31 @@ test("routes render without errors, overflow, broken images or repeated metadata
   expect(errors).toEqual([]);
 });
 
+test.describe("public dashboard without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("signed-out readers can reach all hosted Lockdocs services", async ({ page }) => {
+    await page.goto("/dashboard");
+    const services = page.getByRole("navigation", { name: "Lockdocs services" });
+    await expect(services.locator("strong")).toHaveText("Lockdocs");
+    const links = services.getByRole("link");
+    await expect(links).toHaveText(["Account", "Organizations", "Pricing", "Billing", "Privacy"]);
+    await expect(services.locator("form, button, script")).toHaveCount(0);
+    const destinations = new Set<string>();
+    for (const link of await links.all()) {
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute("href", /^https:\/\/auth\.lockdocs\.sylphx\.com\//);
+      destinations.add((await link.getAttribute("href"))!);
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    expect(destinations.size).toBe(5);
+    await links.first().focus();
+    await page.keyboard.press("Tab");
+    await expect(links.nth(1)).toBeFocused();
+    await expect(links.nth(1)).toHaveCSS("outline-style", "solid");
+  });
+});
+
 test("workbench resolves pasted text and switches cited migrations", async ({ page }) => {
   await page.goto("/playground");
   await expect(page.getByText("3 pinned")).toBeVisible();

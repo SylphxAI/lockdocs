@@ -39,7 +39,7 @@ export function documentPolicy(nonce: string | undefined, development: boolean) 
     "connect-src " + [...connectSources].join(" "),
     "frame-src 'self'",
     // Chromium can apply form-action to the final location as well as the POST URL.
-    ["form-action", "'self'", "https://checkout.stripe.com", "https://billing.stripe.com", "http://127.0.0.1:*", ...authOrigins].join(" "),
+    ["form-action", "'self'", "https://checkout.stripe.com", "http://127.0.0.1:*", ...authOrigins].join(" "),
   ].join("; ");
 }
 

@@ -23,7 +23,7 @@ test("CSP deduplicates overlapping origins without removing tenant auth or nativ
   assert.ok(policy["connect-src"].includes(tenant));
   assert.ok(policy["connect-src"].includes("https://www.google-analytics.com"));
   assert.ok(!policy["connect-src"].some(source => source.startsWith("ws:")));
-  assert.deepEqual(policy["form-action"], ["'self'", "https://checkout.stripe.com", "https://billing.stripe.com", "http://127.0.0.1:*", api, tenant]);
+  assert.deepEqual(policy["form-action"], ["'self'", "https://checkout.stripe.com", "http://127.0.0.1:*", api, tenant]);
 
   process.env.LOCKDOCS_TENANT_AUTH_ORIGIN = api + "/";
   process.env.SYLPHX_API_URL = signal;

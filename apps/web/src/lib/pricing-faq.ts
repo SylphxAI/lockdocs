@@ -53,8 +53,8 @@ export function pricingFaq(locale: Locale, annual: string, carryCampaign = (href
     },
     {
       question: en ? "Where can I get an invoice or stop my subscription from renewing?" : "在哪裡可以下載發票或停止續訂？",
-      answer: en ? "Open the Stripe billing portal from your Lockdocs account to download invoices for reimbursement or tax records and manage renewal. The full year is billed upfront, tax included. UK and EU consumers generally have 14 days from purchase to cancel a new subscription; see the terms for how to cancel and which exceptions apply."
-        : "從 Lockdocs 帳戶開啟 Stripe 帳務入口，即可下載發票供公司報帳或稅務留存，也能管理續訂。年費含稅，訂閱時一次付清。英國與歐盟的消費者通常可在購買後 14 天內取消新訂閱；取消方式與例外情況請見訂閱條款。",
+      answer: en ? "Choose Billing in your Lockdocs account to download invoices for reimbursement or tax records and manage renewal. The full year is billed upfront, tax included. UK and EU consumers generally have 14 days from purchase to cancel a new subscription; see the terms for how to cancel and which exceptions apply."
+        : "在 Lockdocs 帳戶中選擇「Billing」，即可下載發票供公司報帳或稅務留存，也能管理續訂。年費含稅，訂閱時一次付清。英國與歐盟的消費者通常可在購買後 14 天內取消新訂閱；取消方式與例外情況請見訂閱條款。",
       links: [
         { href: "/dashboard", label: en ? "Open your account" : "開啟帳戶" },
         { href: "/legal/terms", label: en ? "Read the subscription terms" : "閱讀訂閱條款" },

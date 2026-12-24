@@ -385,6 +385,7 @@ jobs:
             has_results=true
           done
           if $has_results; then echo "path=$bundle" >> "$GITHUB_OUTPUT"; fi
+      # Standalone diagnostics: require publication to the default run-store cache.
       - name: Store Chromium results
         if: matrix.lane == 'browser' && needs.static-and-policy.outputs.kind != 'rust' && always() && steps.chromium-results.outputs.path != ''
         uses: SylphxAI/.github/.github/actions/run-store@main
@@ -392,7 +393,6 @@ jobs:
           mode: put
           name: lockdocs-preview-chromium
           path: ${{ steps.chromium-results.outputs.path }}
-          retention-days: 1
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: matrix.lane == 'benchmark' && needs.static-and-policy.outputs.bench == 'true'

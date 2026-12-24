@@ -23,7 +23,7 @@ test("legacy aliases permanently redirect page loads straight to the canonical p
 });
 
 test("only the exact legacy paths are aliases", () => {
-  for (const path of ["/guide", "/reference", "/dashboard", "/quickstart", "/recover//", "/guide/quickstart//", "/recover/x", "/zh-TW/recover", "/Recover", "/recover.html", "/reference/cli-x", "/"]) {
+  for (const path of ["/legal/terms", "/legal/privacy", "/terms//", "/zh-TW/terms", "/guide", "/reference", "/dashboard", "/quickstart", "/recover//", "/guide/quickstart//", "/recover/x", "/zh-TW/recover", "/Recover", "/recover.html", "/reference/cli-x", "/"]) {
     assert.equal(alias(path), undefined, path);
   }
 });

@@ -1,3 +1,4 @@
+import { anonymousHome } from "./anonymous-home";
 import { resolveEffectiveConsent, type SignalPrivacy } from "@sylphx/sdk/signal";
 
 export const signalStorageKey = "lockdocs.signal.v1";
@@ -27,6 +28,9 @@ export function signalRequestPrivacy(request: Request): SignalPrivacy {
 
 export function initialCookiePrompt(request?: Request) {
   if (request && new URL(request.url).searchParams.get("cookie_settings") === "1") return true;
+  // On the shared shell, wait for the private /api/analytics/config region
+  // before showing the dock. Tracking remains off until consent resolves.
+  if (request && anonymousHome(request)) return false;
   const privacy = request ? signalRequestPrivacy(request) : {};
   return !privacy.storedChoice && !signalRequestGpc(request?.headers) &&
     resolveEffectiveConsent(privacy).analytics_storage === "denied";

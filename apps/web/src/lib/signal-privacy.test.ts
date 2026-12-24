@@ -6,7 +6,8 @@ for (const country of ["US", "JP", "HK", "DE", "UK", "GB", "XX", "DE, US", ""]) 
   test("SSR cookie prompt: " + (country || "missing"), () => {
     const headers = new Headers();
     if (country) headers.set("CF-IPCountry", country);
-    const prompt = (search = "") => initialCookiePrompt(new Request("https://example.org/" + search, { headers }));
+    assert.equal(initialCookiePrompt(new Request("https://example.org/", { headers })), false);
+    const prompt = (search = "") => initialCookiePrompt(new Request("https://example.org/pricing" + search, { headers }));
     assert.equal(prompt(), !["US", "JP", "HK"].includes(country));
     headers.set("Cookie", signalChoiceCookie + "=denied");
     assert.equal(prompt(), false);

@@ -1,3 +1,4 @@
+import { anonymousHome } from "./lib/anonymous-home";
 import { createMiddleware } from "@solidjs/start/middleware";
 import { legacySignIn } from "@/lib/auth-entry";
 import { legacyGuide } from "@/lib/guide-redirects";
@@ -24,4 +25,18 @@ export default createMiddleware({ onRequest: (event) => {
     }
   }
   return legacyGuide(event.request) ?? legacyAlias(event.request) ?? legacySignIn(event.request);
+}, onBeforeResponse({ request, response }, { body }) {
+  if (new URL(request.url).pathname !== "/") return;
+  const { headers, status } = response;
+  headers.append("Vary", "Authorization");
+  if (headers.has("Cache-Control")) return;
+  const policy = headers.get("Content-Security-Policy");
+  // Decide after SSR, never sharing a cookie, a redirect or an error document.
+  const share = import.meta.env.PROD && anonymousHome(request) && (status ?? 200) === 200 &&
+    typeof body === "string" && headers.get("Content-Type")?.startsWith("text/html") &&
+    policy?.includes("'sha256-") &&
+    !policy.includes("'nonce-") &&
+    headers.get("Vary")?.split(",").every(name => /^(Cookie|Authorization|Sec-GPC|Accept-Encoding)$/i.test(name.trim())) &&
+    !headers.has("Set-Cookie") && !headers.has("Location") && !headers.has("X-Robots-Tag");
+  headers.set("Cache-Control", share ? "public, max-age=0, s-maxage=60" : "private, no-store");
 } });

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
 const touch = {
@@ -66,7 +67,48 @@ for (const consentAt of ["pricing", "sign-in"]) {
   });
 }
 
-test("serves an enforced nonce CSP without blocking document, hydration or collector traffic", async ({ page, request }) => {
+test("only anonymous landing HTML is shared across regions", async ({ request }) => {
+  const Host = "lockdocs.sylphx.com";
+  const eu = await request.get("/", { headers: { Host, "CF-IPCountry": "DE", "Accept-Language": "de" } });
+  const us = await request.get("/", { headers: { Host, "CF-IPCountry": "US", "Accept-Language": "en" } });
+  for (const response of [eu, us]) {
+    expect(response.status()).toBe(200);
+    expect(response.headers()["cache-control"]).toBe("public, max-age=0, s-maxage=60");
+    expect(response.headers()["set-cookie"]).toBeUndefined();
+    expect(response.headers().vary.toLowerCase().split(/,\s*/).sort()).toEqual(["authorization", "cookie", "sec-gpc"]);
+  }
+  const html = await eu.text();
+  expect(await us.text()).toBe(html);
+  expect(html).not.toMatch(/ nonce=|data-campaign-gpc|data-cookie-prompt/);
+  const policy = eu.headers()["content-security-policy"];
+  expect(policy).not.toContain("'nonce-");
+  expect(us.headers()["content-security-policy"]).toBe(policy);
+  const inline = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)]
+    .filter(([, attrs]) => !/src=|application\/ld\+json/.test(attrs));
+  expect(inline).toHaveLength(1);
+  const hash = createHash("sha256").update(inline[0][2]).digest("base64");
+  expect(policy.match(/script-src [^;]+/)?.[0]).toContain("'sha256-" + hash + "'");
+
+  const variants: Record<string, string>[] = [{ Cookie: "probe=1" }, { Authorization: "Bearer probe" }, { "Sec-GPC": "1" }, {}];
+  const nonces = new Set<string>();
+  for (const headers of variants) {
+    const response = await request.get(Object.keys(headers).length ? "/" : "/?utm_source=test", { headers: { Host, ...headers } });
+    expect(response.headers()["cache-control"]).toBe("private, no-store");
+    const nonce = /'nonce-([^']+)'/.exec(response.headers()["content-security-policy"])?.[1];
+    expect(nonce).toBeTruthy();
+    expect(await response.text()).toContain("nonce=" + JSON.stringify(nonce));
+    nonces.add(nonce!);
+    if (headers["Sec-GPC"]) expect(await response.text()).toContain("data-campaign-gpc=");
+  }
+  expect(nonces.size).toBe(variants.length);
+  for (const region of ["DE", "US"]) {
+    const config = await request.get("/api/analytics/config", { headers: { "CF-IPCountry": region } });
+    expect(config.headers()["cache-control"]).toBe("private, no-store");
+    expect((await config.json()).region).toBe(region);
+  }
+});
+
+test("serves an enforced hash CSP without blocking document, hydration or collector traffic", async ({ page, request }) => {
   const violations: string[] = [];
   page.on("console", message => { if (/content security policy/i.test(message.text())) violations.push(message.text()); });
   await page.exposeFunction("collectViolation", (message: string) => violations.push(message));
@@ -90,10 +132,9 @@ test("serves an enforced nonce CSP without blocking document, hydration or colle
   expect(csp).toContain("frame-ancestors 'none'");
   expect(csp).not.toMatch(/unsafe-inline|unsafe-eval/);
   const scriptPolicy = csp.split(";").map(x => x.trim()).find(x => x.startsWith("script-src"));
-  const nonce = scriptPolicy?.match(/'nonce-([^']+)'/)?.[1];
-  expect(nonce).toBeTruthy();
-  expect((await response!.text())).toContain('nonce="' + nonce + '"');
-  expect((await request.get("/sign-in")).headers()["content-security-policy"]).not.toContain(nonce!);
+  expect(scriptPolicy).toContain("'sha256-");
+  expect(csp).not.toContain("'nonce-");
+  expect((await request.get("/sign-in")).headers()["content-security-policy"]).toMatch(/script-src [^;]*'nonce-[^']+'/);
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Pricing" }).click();
   await expect(page.getByRole("heading", { name: "Lockdocs Pro" })).toBeVisible();
   const framePolicy = (await request.get("/api/analytics/tag")).headers()["content-security-policy"];

@@ -13,7 +13,11 @@ const googleCollection = [
   "https://stats.g.doubleclick.net",
 ];
 
-export function documentPolicy(nonce: string, development: boolean) {
+// Exact Solid hydration bootstrap, not a hash of arbitrary rendered HTML.
+const hydration = "'sha256-VmEf2BGdqVUwcvyhTyarJo/bY7DNqS2+T2sz4IO/kbw='";
+
+export function documentPolicy(nonce: string | undefined, development: boolean) {
+  const script = nonce ? "'nonce-" + nonce + "'" : hydration;
   const authOrigins = [...new Set([process.env.SYLPHX_AUTH_URL, process.env.LOCKDOCS_TENANT_AUTH_ORIGIN]
     .map(httpsOrigin).filter(Boolean))];
   const connectSources = new Set([
@@ -27,8 +31,8 @@ export function documentPolicy(nonce: string, development: boolean) {
     "object-src 'none'",
     "frame-ancestors 'none'",
     // Vite injects CSS and uses a same-host WebSocket for HMR in development only.
-    "script-src 'self' 'nonce-" + nonce + "'",
-    "style-src 'self'" + (development ? " 'unsafe-inline'" : " 'nonce-" + nonce + "'"),
+    "script-src 'self' " + script,
+    "style-src 'self'" + (development ? " 'unsafe-inline'" : nonce ? " 'nonce-" + nonce + "'" : ""),
     "font-src 'self' data:",
     "img-src 'self' data:",
     "manifest-src 'self'",

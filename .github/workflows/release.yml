@@ -13,7 +13,7 @@ name: release
 on:
   push:
     branches: [main]
-  workflow_dispatch:
+  workflow_dispatch: {}
 
 permissions:
   contents: read
@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   trusted-ci:
-    if: github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main'
+    if: github.ref_protected && github.ref == 'refs/heads/main' && github.event.repository.visibility == 'public'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -83,7 +83,7 @@ jobs:
     needs: trusted-ci
     # An owner enables this only after registry ownership and both trusted
     # publisher records have been confirmed. Landing this workflow publishes nothing.
-    if: github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main' && vars.CRATES_IO_PUBLISH_ENABLED == 'true'
+    if: github.ref_protected && github.ref == 'refs/heads/main' && github.event.repository.visibility == 'public' && vars.CRATES_IO_PUBLISH_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: crates-io
@@ -92,12 +92,19 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - name: Skip versions that are already on crates.io
         id: plan
         run: |
+          set -euo pipefail
           V=$(cargo metadata --locked --no-deps --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "lockdocs"))')
-          if curl -fsS "https://index.crates.io/lo/ck/lockdocs" | grep -q "\"vers\":\"$V\""; then echo "publish=false" >> "$GITHUB_OUTPUT"; else echo "publish=true" >> "$GITHUB_OUTPUT"; fi
+          curl -fsS --retry 3 https://index.crates.io/lo/ck/lockdocs |
+            jq -ser --arg version "$V" '
+              if length > 0 and all(.[]; .name == "lockdocs" and (.vers | type == "string"))
+              then "publish=\(all(.[]; .vers != $version))"
+              else error("invalid crates.io metadata") end' >> "$GITHUB_OUTPUT"
       - id: auth
         if: steps.plan.outputs.publish == 'true'
         # Trusted publishing (OIDC): the short-lived token comes from crates.io
@@ -113,7 +120,7 @@ jobs:
 
   release:
     needs: trusted-ci
-    if: github.event.repository.visibility == 'public' && needs.trusted-ci.outputs.publish == 'true'
+    if: github.ref_protected && github.ref == 'refs/heads/main' && github.event.repository.visibility == 'public' && needs.trusted-ci.outputs.publish == 'true'
     uses: SylphxAI/mcp-kit/.github/workflows/release.yml@7486f80909ce35b4d54f5a39ccb2064ed93bedab # mcp-kit #61
     permissions:
       actions: write
@@ -165,7 +172,7 @@ jobs:
 
   package-managers:
     needs: [trusted-ci, release]
-    if: github.event.repository.visibility == 'public'
+    if: github.ref_protected && github.ref == 'refs/heads/main' && github.event.repository.visibility == 'public'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -192,7 +199,7 @@ jobs:
 
   wheels:
     needs: [trusted-ci, release]
-    if: ${{ !cancelled() && needs.trusted-ci.result == 'success' && github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main' && needs.release.result == 'success' }}
+    if: ${{ !cancelled() && needs.trusted-ci.result == 'success' && github.ref_protected && github.ref == 'refs/heads/main' && github.event.repository.visibility == 'public' && needs.release.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -229,7 +236,7 @@ jobs:
 
   pypi:
     needs: [trusted-ci, wheels]
-    if: ${{ !cancelled() && needs.trusted-ci.result == 'success' && github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main' && needs.wheels.result == 'success' && needs.wheels.outputs.built == 'true' }}
+    if: ${{ !cancelled() && needs.trusted-ci.result == 'success' && github.ref_protected && github.ref == 'refs/heads/main' && github.event.repository.visibility == 'public' && needs.wheels.result == 'success' && needs.wheels.outputs.built == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pypi

@@ -1,7 +1,7 @@
 import type { APIEvent } from "@solidjs/start/server";
 import { appOrigin, privateJson, sameOrigin } from "@/lib/auth";
 import { canonicalOrigin } from "@/lib/indexing";
-import { isBillingCurrency, presentPricingOffer } from "@/lib/liveops-offer";
+import { acknowledgeOffer, isBillingCurrency, presentPricingOffer } from "@/lib/liveops-offer";
 
 export async function POST({ request }: APIEvent) {
   const url = new URL(request.url);
@@ -23,9 +23,10 @@ export async function POST({ request }: APIEvent) {
   }
   const data = body as Record<string, unknown>;
   if (!isBillingCurrency(data.currency)) return privateJson({ error: "invalid_currency" }, 400);
+  if (Object.hasOwn(data, "receipt")) return privateJson({ shown: await acknowledgeOffer(request, data) });
   const presented = await presentPricingOffer(request, data.currency, data.analyticsGranted);
   const res = privateJson({
-    exposed: presented.exposed,
+    receipt: presented.receipt,
     variant: presented.variant,
     manifestVersion: presented.manifestVersion,
     currency: presented.currency,

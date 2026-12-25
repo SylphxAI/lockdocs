@@ -28,6 +28,11 @@ export default function Pricing() {
   const pricingUrl = () => canonicalOrigin + href("/pricing");
   const [query] = useSearchParams();
   const analytics = useCookieSettings();
+  // Consent is re-resolved on checkout. A refresh with the same grant must
+  // not restart presentation or erase the receipt during native submission.
+  const canMeasure = createMemo(analytics.ready);
+  const [shown, setShown] = createSignal("");
+  let benefits!: HTMLUListElement;
   const [offerState, setOfferState] = createSignal<{ variant: string; version: number | null }>({ variant: "control", version: null });
   const currency = () => currencies.find((code) => code === query.currency) ?? "USD";
   const entrySurface = () => knownCheckoutSurface(query.entry_surface) ?? pricingCheckoutSurface;
@@ -37,26 +42,43 @@ export default function Pricing() {
   onMount(() => setLocales(navigator.languages));
   createEffect(() => {
     const code = currency();
-    setOfferState({ variant: "control", version: null });
-    if (!analytics.ready()) {
-      return;
+    function reset() {
+      setShown("");
+      setOfferState({ variant: "control", version: null });
     }
+    reset();
+    if (code !== "USD" || !canMeasure() || typeof IntersectionObserver === "undefined") return;
     const controller = new AbortController();
-    onCleanup(() => controller.abort());
-    void fetch("/api/billing/liveops-offer", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ currency: code, analyticsGranted: true }),
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        if (!res.ok || controller.signal.aborted) return;
-        const body = await res.json() as { exposed?: boolean; variant?: string; manifestVersion?: number | null };
-        if (!controller.signal.aborted) {
-          setOfferState({ variant: body.exposed && typeof body.variant === "string" ? body.variant : "control", version: body.exposed && typeof body.manifestVersion === "number" ? body.manifestVersion : null });
-        }
-      })
-      .catch(() => { /* LiveOps presentation is optional and never blocks checkout */ });
+    const { signal } = controller;
+    let observer: IntersectionObserver | undefined;
+    onCleanup(() => { controller.abort(); observer?.disconnect(); });
+    async function post(data: Record<string, unknown>) {
+      const res = await fetch("/api/billing/liveops-offer", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currency: code, analyticsGranted: true, ...data }), signal,
+      });
+      return res.ok ? res.json() : null;
+    }
+    void post({}).then(body => {
+      if (signal.aborted || !body?.receipt) return;
+      const { variant, manifestVersion, receipt } = body;
+      setOfferState({ variant, version: manifestVersion });
+      // Credit the reordered benefits only once visible, not the pricing fetch.
+      observer = new IntersectionObserver(([entry]) => {
+        if (!entry.isIntersecting || signal.aborted) return;
+        observer?.disconnect();
+        requestAnimationFrame(() => {
+          if (signal.aborted) return;
+          if (document.visibilityState !== "visible") { reset(); return; }
+          void post({ receipt, variant, manifestVersion }).then(result => {
+            if (signal.aborted) return;
+            if (result?.shown) setShown(result.shown);
+            else reset();
+          }).catch(() => { if (!signal.aborted) reset(); });
+        });
+      });
+      observer.observe(benefits);
+    }).catch(() => { if (!signal.aborted) reset(); });
   });
   const proBenefits = () => {
     const [free, reports, docs] = [text("Everything in Free", "包含免費版的所有功能"), text("Upgrade Reports with call-site citations", "升級報告，附上受影響的呼叫位置"), text("Private Package Docs", "私有套件文件")];
@@ -87,7 +109,7 @@ export default function Pricing() {
     <div class="page-intro pricing-intro"><div class="kicker"><span/> {text("LOCKDOCS PLANS", "LOCKDOCS 方案")}</div><h1>{text("Know what breaks before you upgrade.", "升級前，先找出受影響的程式碼")}</h1><p>{regional() ? t().ProA : text("Exact-version docs are free. Pro adds call-site upgrade reports and private package docs.", "免費查閱指定版本的文件。Pro 提供附有呼叫位置的升級報告，以及私有套件文件。")}</p></div>
     <nav class="segmented currency-picker" aria-label={text("Billing currency", "付款幣別")}><For each={currencies}>{(code) => <a aria-current={code === currency() ? "page" : undefined} href={carryCampaign(currencyHref(code))}>{code}</a>}</For></nav>
     <div class="plan-grid">
-      <article class="surface plan plan-pro" data-offer-variant={offerState().variant} data-offer-version={offerState().version ?? undefined}><div class="plan-label">{text("PAID PLAN", "付費方案")}</div><h2>Lockdocs Pro</h2><div class="plan-price">{annual()}{text(...perYear)}</div><p class="plan-total">{text(...annualBilling)}</p><ul class="check-list"><For each={proBenefits()}>{(item) => <li><Check size={17}/>{item}</li>}</For></ul>
+      <article class="surface plan plan-pro" data-offer-variant={offerState().variant} data-offer-version={offerState().version ?? undefined}><div class="plan-label">{text("PAID PLAN", "付費方案")}</div><h2>Lockdocs Pro</h2><div class="plan-price">{annual()}{text(...perYear)}</div><p class="plan-total">{text(...annualBilling)}</p><ul ref={benefits} class="check-list"><For each={proBenefits()}>{(item) => <li><Check size={17}/>{item}</li>}</For></ul>
       {query.billing === "unavailable" && <p role="status" class="notice">{regional() ? t().Unavailable : text("Checkout isn’t available right now. No payment was confirmed here.", "目前無法結帳，尚未確認任何付款。")}</p>}
       {entitlement()?.entitled ? <Link class="button primary" href="/dashboard">{text("Manage Pro", "管理 Pro")} <ArrowRight size={16}/></Link> : !session() ? <>
         <Link class="button primary" href={carryCampaign(signInHref(returnPath()))} aria-describedby="pricing-sign-in-next"
@@ -110,6 +132,7 @@ export default function Pricing() {
           } catch { /* A native form submit must never depend on the intent. */ }
           analytics.beginCheckout(form, currency(), entrySurface());
         }}>
+        <input type="hidden" name="offer_shown" value={shown()} disabled={!shown()}/>
         <input type="hidden" name={checkoutIntentField} value={initialIntent()}/>
         <input type="hidden" name="signal_blocked" value="1" disabled/>
         <input type="hidden" name="signal_touch" disabled/>

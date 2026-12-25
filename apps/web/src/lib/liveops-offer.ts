@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { resolveEffectiveConsent, type SignalPrivacy } from "@sylphx/sdk/signal";
 import { billingCurrencies, proPrice } from "./analytics-events";
 import { signalRequestPrivacy } from "./signal-privacy";
@@ -19,7 +19,8 @@ export type VerifiedLiveOpsManifest = {
   product_slug: "lockdocs";
   manifest_version: number;
   currency: BillingCurrency;
-  holdout_bps: number;
+  policy: string;
+  workspace: string;
   arms: { arm_key: OfferVariant; weight_bps: number }[];
 };
 
@@ -33,11 +34,11 @@ export type PinnedOffer = {
 };
 
 export type OfferPresentationResult = {
-  exposed: boolean;
+  receipt?: string;
   variant: OfferVariant;
   manifestVersion: number | null;
   currency: BillingCurrency;
-  reusedPin: boolean;
+
   setCookie?: string;
 };
 
@@ -107,7 +108,7 @@ function extractOfferArms(layers: unknown): { arm_key: OfferVariant; weight_bps:
       if (!knob || typeof knob !== "object") continue;
       const rec = knob as { knob_id?: unknown; arms?: unknown };
       if (rec.knob_id !== "pricing.offerEmphasis") continue;
-      if (knob.kind !== "discrete_variant" || knob.default_variant !== "control" || !Array.isArray(rec.arms) || !rec.arms.length) return null;
+      if (knob.active === false || knob.enabled === false || knob.kind !== "discrete_variant" || knob.default_variant !== "control" || !Array.isArray(rec.arms) || !rec.arms.length) return null;
       const parsed: { arm_key: OfferVariant; weight_bps: number }[] = [];
       for (const item of rec.arms) {
         if (!item || typeof item !== "object") return null;
@@ -132,40 +133,20 @@ export function verifySignedManifest(rawBody: string, signingSalt: string): Veri
     const m = envelope.manifest as Record<string, unknown>;
     if (m.product_slug !== "lockdocs" || m.list_price_parity_locked !== true) return null;
     if (typeof m.manifest_version !== "number" || !Number.isSafeInteger(m.manifest_version) || m.manifest_version <= 0) return null;
-    const currencyRaw = typeof m.currency === "string" ? m.currency : "USD";
-    if (!isBillingCurrency(currencyRaw)) return null;
-    const holdout = typeof m.holdout_bps === "number" && Number.isInteger(m.holdout_bps) && m.holdout_bps >= 0 && m.holdout_bps <= 10_000
-      ? m.holdout_bps : null;
-    if (holdout === null) return null;
+    // Growth omits currency on signed_cache. This integration is USD-only.
+    if (m.delivery_mode !== "signed_cache" || (m.currency !== undefined && m.currency !== "USD")) return null;
+    const policy = m.global_holdout as Record<string, unknown>;
+    if (Object.keys(policy).length !== 5 || policy.algorithm !== "growth.global.holdout.v1" || policy.policy_version !== 1 ||
+        policy.cohort_id !== "permanent" || policy.holdout_bps !== m.holdout_bps || ![500, 1000].includes(Number(m.holdout_bps)) ||
+        typeof m.holdout_bps !== "number" || typeof policy.workspace_id !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(policy.workspace_id)) return null;
     const arms = extractOfferArms(m.layers);
-    if (!arms) return null;
-    return {
-      product_slug: "lockdocs",
-      manifest_version: m.manifest_version,
-      currency: currencyRaw,
-      holdout_bps: holdout,
-      arms,
-    };
+    if (!arms || arms.length !== 2 || arms[0].arm_key === arms[1].arm_key || arms.some(a => !a.weight_bps)) return null;
+    return { product_slug: "lockdocs", manifest_version: m.manifest_version, currency: "USD",
+      workspace: policy.workspace_id, policy: canonicalJson(policy), arms };
   } catch {
     return null;
   }
-}
-
-function bucketBps(input: string): number {
-  return Number(createHash("sha256").update(input).digest().readBigUInt64BE(0) % 10_000n);
-}
-
-export function assignOfferArm(manifest: VerifiedLiveOpsManifest, signingSalt: string, subjectId: string): OfferArm {
-  if (bucketBps(`growth.liveops.holdout.v1|${signingSalt}|${subjectId}`) < manifest.holdout_bps) return "holdout";
-  const totalWeight = manifest.arms.reduce((sum, arm) => sum + arm.weight_bps, 0);
-  if (totalWeight <= 0) return "control";
-  const slot = bucketBps([signingSalt, "pricing-offer", subjectId].join("\x1f")) % totalWeight;
-  let acc = 0;
-  for (const arm of manifest.arms) {
-    acc += arm.weight_bps;
-    if (slot < acc) return arm.arm_key;
-  }
-  return "control";
 }
 
 function pinMac(signingSalt: string, payload: string): string {
@@ -280,40 +261,48 @@ export async function fetchActiveManifest(
   return null;
 }
 
-// Only the subject-specific endpoint records an assignment in Growth. Reject
-// a rollout between the cacheable policy and this signed decision.
-async function confirmAssignment(
-  config: LiveOpsConfig,
-  pin: Pick<PinnedOffer, "subjectId" | "manifestVersion" | "arm" | "currency">,
-  send: typeof fetch,
-): Promise<boolean> {
+// Growth SDK evaluate_subject: only Growth assigns. Its signature binds this
+// subject, nonce, workspace and publication (including the exclusion verdict).
+export async function assignedOffer(config: LiveOpsConfig, manifest: VerifiedLiveOpsManifest,
+  subjectId: string, send: typeof fetch = fetch): Promise<OfferArm | null> {
+  const query = { workspace_id: manifest.workspace, product_slug: manifest.product_slug,
+    manifest_version: manifest.manifest_version, subject_id: subjectId, nonce: randomUUID(),
+    region: null, locale: null, channel: null, event_attributes: null };
   try {
-    const response = await send(config.baseUrl + "/v1/liveops/runtime/manifest?subject_id=" + pin.subjectId, {
-      method: "GET", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: { Authorization: "Bearer " + config.serverKey, Accept: "application/json" },
+    const response = await send(config.baseUrl + "/v1/liveops/runtime/manifest", {
+      method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      headers: { Authorization: "Bearer " + config.serverKey, "Content-Type": "application/json" }, body: JSON.stringify(query),
     });
-    if (!response.ok) return false;
+    if (!response.ok) return null;
     const { signature, ...decision } = await response.json();
-    if (typeof signature !== "string" || !safeHexEqual(signature, signLiveOpsManifestPayload(decision, config.signingSalt))) return false;
+    const expected = signLiveOpsManifestPayload(["growth.liveops.subject.v1", query, decision], config.signingSalt);
     const assignment = decision.assignments?.["pricing.offerEmphasis"];
-    const expected = pin.arm === "holdout" ? "control" : pin.arm;
-    if (decision.list_price_parity_locked !== true || decision.manifest_version !== pin.manifestVersion ||
-        decision.in_holdout !== (pin.arm === "holdout") || assignment?.layer_id !== "pricing-offer" ||
-        assignment.kind !== "discrete_variant" || assignment.arm_key !== expected) return false;
+    const arm = assignment?.arm_key;
+    const held = decision.in_holdout;
+    if (typeof signature !== "string" || !safeHexEqual(signature, expected) || decision.excluded !== false ||
+        decision.product_slug !== manifest.product_slug || decision.manifest_version !== manifest.manifest_version ||
+        decision.list_price_parity_locked !== true || decision.delivery_mode !== "signed_cache" ||
+        canonicalJson(decision.global_holdout) !== manifest.policy || typeof held !== "boolean" ||
+        decision.cohort !== (held ? "holdout" : "treatment") || (held && arm !== "control") ||
+        !manifest.arms.some(a => a.arm_key === arm) || assignment.layer_id !== "pricing-offer" ||
+        assignment.knob_id !== "pricing.offerEmphasis" || assignment.kind !== "discrete_variant" ||
+        assignment.assigned_by !== (held ? "permanent_holdout" : "orthogonal_thompson") ||
+        assignment.value !== arm || decision.knobs?.[assignment.knob_id] !== arm) return null;
+    const result = held ? "holdout" : arm;
     // Emphasis-only arms carry no price. Never substitute a different price or entitlement.
-    if (!Object.hasOwn(assignment.payload ?? {}, "offer_v1")) return true;
+    if (!Object.hasOwn(assignment.payload ?? {}, "offer_v1")) return result;
     const offer = assignment.payload.offer_v1;
     const price = offer?.pricing;
-    const amount = Number(proPrice.unit_amounts[pin.currency]);
+    const amount = Number(proPrice.unit_amounts[manifest.currency]);
     return offer?.sku === proPrice.key && offer.entitlement?.feature_key === proPrice.key &&
       offer.entitlement.tier === "pro" && offer.incentive?.kind === "none" && offer.cadence?.kind === "annual10x" &&
       typeof offer.slot_id === "string" && !!offer.slot_id.trim() &&
       Number.isSafeInteger(offer.cadence.monthly_equivalent_minor) && offer.cadence.monthly_equivalent_minor * 10 >= amount &&
-      price?.price_key === proPrice.key && price.currency === pin.currency && price.list_price_minor === amount &&
+      price?.price_key === proPrice.key && price.currency === manifest.currency && price.list_price_minor === amount &&
       price.due_now_minor === amount && price.renewal_price_minor === amount && [365, 366].includes(price.renewal_period_days) &&
-      Number.isSafeInteger(price.hard_cogs_floor_minor) && price.hard_cogs_floor_minor > 0 && price.hard_cogs_floor_minor <= amount;
+      Number.isSafeInteger(price.hard_cogs_floor_minor) && price.hard_cogs_floor_minor > 0 && price.hard_cogs_floor_minor <= amount ? result : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -353,72 +342,60 @@ async function reportOfferExposure(
   }
 }
 
+type Options = { env?: Record<string, string | undefined>; send?: typeof fetch; nowMs?: number };
+
+// Separate purposes: a legacy pin or a decision alone cannot credit checkout.
+function receipt(config: LiveOpsConfig, pin: PinnedOffer, stage: "render" | "shown") {
+  return createHmac("sha256", config.signingSalt).update(JSON.stringify([
+    "lockdocs.offer.v1", stage, pin.subjectId, pin.expiry, pin.manifestVersion, pin.arm, pin.currency,
+  ])).digest("hex");
+}
+
 export async function presentPricingOffer(
-  request: Request,
-  currency: BillingCurrency,
-  analyticsGranted: unknown,
-  options?: { env?: Record<string, string | undefined>; send?: typeof fetch; nowMs?: number },
+  request: Request, currency: BillingCurrency, analyticsGranted: unknown, options?: Options,
 ): Promise<OfferPresentationResult> {
+  const fallback: OfferPresentationResult = { variant: "control", manifestVersion: null, currency };
   if (!offerAnalyticsAllowed(request, analyticsGranted)) {
-    return {
-      exposed: false,
-      variant: "control",
-      manifestVersion: null,
-      currency,
-      reusedPin: false,
-      ...(hasOfferPinCookie(request) ? { setCookie: clearOfferPinCookie(request) } : {}),
-    };
+    if (hasOfferPinCookie(request)) fallback.setCookie = clearOfferPinCookie(request);
+    return fallback;
   }
   const config = liveOpsConfig(options?.env);
-  if (!config) {
-    return { exposed: false, variant: "control", manifestVersion: null, currency, reusedPin: false };
-  }
+  if (!config || currency !== "USD") return fallback;
   const nowMs = options?.nowMs ?? Date.now();
   const nowSec = Math.floor(nowMs / 1000);
   const existing = readPinnedOffer(request, config.signingSalt, nowSec);
-  // Preserve the originally exhibited offer version across manifest updates and sign-in.
-  if (existing && existing.currency === currency) {
-    return {
-      exposed: true,
-      variant: existing.arm === "holdout" ? "control" : existing.arm,
-      manifestVersion: existing.manifestVersion,
-      currency: existing.currency,
-      reusedPin: true,
-    };
-  }
-  const send = options?.send ?? fetch;
-  const manifest = await fetchActiveManifest(config, send, nowMs);
-  if (!manifest || manifest.currency !== currency) {
-    return { exposed: false, variant: "control", manifestVersion: null, currency, reusedPin: false };
-  }
-  const seed = existing ? existing.seed : randomBytes(16).toString("hex");
+  if (!existing && hasOfferPinCookie(request)) return fallback;
+  const manifest = await fetchActiveManifest(config, options?.send, nowMs);
+  if (!manifest) return fallback;
+  // Never rely on a legacy assignment or switch offers mid-journey.
+  if (existing && (existing.currency !== currency || existing.manifestVersion !== manifest.manifest_version)) return fallback;
+  const seed = existing?.seed ?? randomBytes(16).toString("hex");
   const subjectId = subjectFromSeed(seed);
-  const arm = assignOfferArm(manifest, config.signingSalt, subjectId);
-  const expiry = nowSec + offerPinTtlSeconds;
-  const pin = { subjectId, manifestVersion: manifest.manifest_version, arm, currency };
-  const accepted = await confirmAssignment(config, pin, send) && await reportOfferExposure(config, pin, send);
-  if (!accepted) return { exposed: false, variant: "control", manifestVersion: null, currency, reusedPin: false };
-  const setCookie = formatOfferPinCookie(request, config.signingSalt, { seed, expiry, manifestVersion: manifest.manifest_version, arm, currency }, nowSec);
-  return {
-    exposed: true,
-    variant: arm === "holdout" ? "control" : arm,
-    manifestVersion: manifest.manifest_version,
-    currency,
-    reusedPin: false,
-    setCookie,
-  };
+  const arm = await assignedOffer(config, manifest, subjectId, options?.send);
+  if (!arm || (existing && existing.arm !== arm)) return fallback;
+  const pin = { seed, subjectId, expiry: existing?.expiry ?? nowSec + offerPinTtlSeconds,
+    manifestVersion: manifest.manifest_version, arm, currency };
+  return { variant: arm === "holdout" ? "control" : arm, manifestVersion: pin.manifestVersion, currency,
+    receipt: receipt(config, pin, "render"), setCookie: formatOfferPinCookie(request, config.signingSalt, pin, nowSec) };
+}
+
+export async function acknowledgeOffer(request: Request, data: Record<string, unknown>, options?: Options) {
+  const config = liveOpsConfig(options?.env);
+  if (!config || !offerAnalyticsAllowed(request, data.analyticsGranted)) return null;
+  const pin = readPinnedOffer(request, config.signingSalt, Math.floor((options?.nowMs ?? Date.now()) / 1000));
+  if (!pin || pin.currency !== "USD" || data.currency !== pin.currency || pin.manifestVersion !== data.manifestVersion ||
+      data.variant !== (pin.arm === "holdout" ? "control" : pin.arm) || typeof data.receipt !== "string" ||
+      !safeHexEqual(data.receipt, receipt(config, pin, "render"))) return null;
+  return await reportOfferExposure(config, pin, options?.send ?? fetch) ? receipt(config, pin, "shown") : null;
 }
 
 export function resolveCheckoutLiveOps(
-  request: Request,
-  privacy: SignalPrivacy,
-  currency: string,
-  options?: { env?: Record<string, string | undefined>; nowSec?: number },
+  request: Request, privacy: SignalPrivacy, currency: string, shown: unknown, options?: Options,
 ): { subjectId: string; manifestVersion: string } | undefined {
-  if (!isBillingCurrency(currency) || !offerAnalyticsAllowed(request, true, privacy)) return undefined;
+  if (typeof shown !== "string" || currency !== "USD" || !offerAnalyticsAllowed(request, true, privacy)) return undefined;
   const config = liveOpsConfig(options?.env);
   if (!config) return undefined;
-  const pin = readPinnedOffer(request, config.signingSalt, options?.nowSec);
-  if (!pin || pin.currency !== currency) return undefined;
+  const pin = readPinnedOffer(request, config.signingSalt, Math.floor((options?.nowMs ?? Date.now()) / 1000));
+  if (!pin || pin.currency !== currency || !safeHexEqual(shown, receipt(config, pin, "shown"))) return undefined;
   return { subjectId: pin.subjectId, manifestVersion: String(pin.manifestVersion) };
 }

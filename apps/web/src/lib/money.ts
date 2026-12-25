@@ -89,7 +89,7 @@ function stripeUrl(url: unknown, host: "checkout.stripe.com" | "billing.stripe.c
   }
 }
 
-export async function checkout(request: Request, locals?: unknown) {
+export async function checkout(request: Request) {
   const cfg = checkoutConfig();
   if (!cfg) return privateJson({ error: "billing_unavailable" }, 503);
   if (!sameOrigin(request, cfg.origin)) return privateJson({ error: "invalid_origin" }, 403);
@@ -108,9 +108,11 @@ export async function checkout(request: Request, locals?: unknown) {
   const privacy = signalRequestPrivacy(request);
   privacy.region = undefined; // Never infer a grant from a country.
   let attribution: SignalAttribution | undefined;
+  let shown: unknown;
   let intent: string | undefined;
   try {
     const form = await request.formData();
+    if (form.getAll("offer_shown").length === 1) shown = form.get("offer_shown");
     const selected = form.getAll("locale");
     if (selected.length === 1 && isLocale(selected[0])) { locale = selected[0]; explicitLocale = true; }
     currency = form.getAll("currency").length === 1 ? form.get("currency") : null;
@@ -149,7 +151,7 @@ export async function checkout(request: Request, locals?: unknown) {
   const backToPricing = new URL(pricingPath(currency, surface, locale), cfg.origin);
   const idempotency = intent ? { "idempotency-key": checkoutKey(cfg.price.key, session.id, currency, locale === "en" ? surface : locale + ":" + surface, intent) } : undefined;
   const analyticsAllowed = resolveEffectiveConsent(privacy, request.headers).analytics_storage === "granted";
-  const pinnedLiveOps = resolveCheckoutLiveOps(request, privacy, currency);
+  const pinnedLiveOps = resolveCheckoutLiveOps(request, privacy, currency, shown);
   try {
     const response = await providerFetch(resource(cfg, "checkout_sessions", false), {
       method: "POST",
@@ -159,7 +161,7 @@ export async function checkout(request: Request, locals?: unknown) {
         line_items: [{ price: cfg.price.key, quantity: 1 }],
         currency_code: currency,
         metadata: { entry_surface: surface, ...liveOpsMetadata(
-          pinnedLiveOps ? { ...(locals as object), servedLiveOps: pinnedLiveOps } : locals,
+          { servedLiveOps: pinnedLiveOps },
           analyticsAllowed) },
         success_url: new URL("/dashboard?billing=return&session_id={CHECKOUT_SESSION_ID}" + (!explicitLocale || (locale === "en" && currency === "USD") ? "" : "&lang=" + locale + "&currency=" + currency), cfg.origin).href,
         cancel_url: backToPricing.href,

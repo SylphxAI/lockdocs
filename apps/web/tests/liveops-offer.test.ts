@@ -147,7 +147,7 @@ for (const arm of ["control", "upgrade_proof", "holdout"] as const) {
     assert.equal(data.variant, arm === "holdout" ? "control" : arm);
     assert.equal(data.manifestVersion, 3);
     assert.equal(data.currency, "USD");
-    assert.match(queries[0].nonce, /^[0-9a-f]{8}-[0-9a-f]{4}-[47][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.match(queries[0].nonce, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     assert.deepEqual(queries, [{
       workspace_id: POLICY.workspace_id, product_slug: "lockdocs", manifest_version: 3,
       subject_id: pin.subjectId, nonce: queries[0].nonce, region: null, locale: null, channel: null, event_attributes: null,

@@ -1,4 +1,5 @@
-import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { v7 as uuidv7 } from "uuid";
 import { resolveEffectiveConsent, type SignalPrivacy } from "@sylphx/sdk/signal";
 import { billingCurrencies, proPrice } from "./analytics-events";
 import { signalRequestPrivacy } from "./signal-privacy";
@@ -266,7 +267,7 @@ export async function fetchActiveManifest(
 export async function assignedOffer(config: LiveOpsConfig, manifest: VerifiedLiveOpsManifest,
   subjectId: string, send: typeof fetch = fetch): Promise<OfferArm | null> {
   const query = { workspace_id: manifest.workspace, product_slug: manifest.product_slug,
-    manifest_version: manifest.manifest_version, subject_id: subjectId, nonce: randomUUID(),
+    manifest_version: manifest.manifest_version, subject_id: subjectId, nonce: uuidv7(),
     region: null, locale: null, channel: null, event_attributes: null };
   try {
     const response = await send(config.baseUrl + "/v1/liveops/runtime/manifest", {

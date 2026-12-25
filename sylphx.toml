@@ -4,7 +4,7 @@ version = "2"
 [ci]
 standard = "5-gate"
 merge = "queue"
-classes = ["release"]
+classes = ["release", "deep_verify"]
 money_catalogue_workflows = ["money-catalogue.yml"]
 money_access_refusal_workflows = ["money-access-refusal.yml"]
 formal = "lean4"

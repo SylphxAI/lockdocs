@@ -50,7 +50,7 @@ export async function claimPurchaseConversion(request: Request) {
   const checkout = await verifiedPaidCheckout(session, sid);
   if (!checkout) return empty(204);
   // Replayed checkout returns reuse the same Signal event ID across devices.
-  if (sendSignal) await signalPurchaseCompleted(checkout, privacy, request.headers).catch(() => {});
+  if (sendSignal) await signalPurchaseCompleted(checkout, privacy, request.headers).catch(() => console.warn("Purchase conversion signal unavailable"));
   if (!claimAds) return empty(204);
   const transactionId = createHash("sha256").update("lockdocs-ads-purchase:" + checkout.name).digest("hex").slice(0, 32);
   const claimed = readClaims(request, key, session.id);

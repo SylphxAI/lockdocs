@@ -178,7 +178,7 @@ export async function checkout(request: Request) {
           // Money normally returns a resource name; also accept an explicit ID if no name is supplied.
           const bindingId = body.name == null && typeof body.checkout_session_id === "string" ? body.checkout_session_id : id;
           if (/^[A-Za-z0-9_-]{1,128}$/.test(bindingId)) {
-            void signalCheckoutStarted(bindingId, currency, privacy, request.headers, surface).catch(() => {});
+            void signalCheckoutStarted(bindingId, currency, privacy, request.headers, surface).catch(() => console.warn("Checkout started signal unavailable"));
             void bindCheckoutAttribution({ checkoutSessionId: bindingId }, {
               apiKey: cfg.key, baseUrl: cfg.base, headers: request.headers, privacy, attribution,
               gaMeasurementId: ga ?? undefined, pageLocation: new URL("/pricing", canonicalOrigin),

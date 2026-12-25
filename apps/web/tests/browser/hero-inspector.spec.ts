@@ -49,7 +49,10 @@ for (const zh of [false, true]) {
     expect(csp).not.toContain("'unsafe-inline'");
     await page.evaluate(() => document.fonts.ready);
     const hero = page.getByRole("region", { name: zh ? "版本檢視器" : "VERSION INSPECTOR" });
-    const link = hero.getByRole("link");
+    const link = hero.getByRole("link", { name: zh ? /^查看/ : /^Inspect/ });
+    const pro = hero.getByRole("link", { name: /Pro/ });
+    await expect(pro).toContainText(zh ? "US$120／年" : "US$120/yr");
+    await expect(pro).toHaveAttribute("href", prefix + "/pricing?entry_surface=home_inspector&" + campaign);
     const geometry = () => hero.evaluate(el => [el, el.querySelector(".preview-link")!, document.querySelector(".bench-rail")!]
       .map(node => { const rect = node.getBoundingClientRect(); return [rect.top + window.scrollY, rect.height]; }));
     const initialGeometry = await geometry();

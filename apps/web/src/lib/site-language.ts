@@ -3,7 +3,7 @@ import { expanded, isLocale } from "./locales";
 import { useLocation } from "@solidjs/router";
 import { useContext } from "solid-js";
 import { CampaignPolicy, withCampaign } from "./campaign-navigation";
-import type { CheckoutSurface } from "./analytics-events";
+import { billingCurrencies, type CheckoutSurface } from "./analytics-events";
 import { pricingPath, signInLocale } from "./auth-entry";
 import { localizedPath, pageLocale, pagePath } from "./locales";
 
@@ -16,7 +16,10 @@ export function localeForLocation(pathname: string, search: string) {
 export function useSiteLanguage() {
   const location = useLocation();
   const locale = () => localeForLocation(location.pathname, location.search);
-  const currency = () => new URLSearchParams(location.search).get("currency") ?? "USD";
+  const currency = () => {
+    const selected = new URLSearchParams(location.search).get("currency");
+    return billingCurrencies.find(code => code === selected) ?? "USD";
+  };
   const campaignPolicy = useContext(CampaignPolicy);
   const carryCampaign = (href: string) => {
     const policy = campaignPolicy?.() ?? "none";
@@ -24,6 +27,7 @@ export function useSiteLanguage() {
   };
   return {
     carryCampaign,
+    currency,
     proHref: (surface: CheckoutSurface) => carryCampaign(pricingPath(currency(), surface, locale())),
     locale,
     text: (en: string, zh: string) => {

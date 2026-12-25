@@ -1,6 +1,8 @@
 import { A } from "@solidjs/router";
 import { ArrowRight, FileCode2, GitCompareArrows } from "lucide-solid";
 import { createMemo, createSignal, For } from "solid-js";
+import { useCookieSettings, useProImpression } from "@/components/cookie-settings";
+import { annualPrice, perYear } from "@/lib/pro-plan";
 import { PackageText } from "@/components/package-text";
 import { upgradeSample } from "@/lib/playground-samples";
 import { useSiteLanguage } from "@/lib/site-language";
@@ -8,7 +10,10 @@ import { upgradeIds, upgradePreviewPath, upgrades, type UpgradeId } from "@/lib/
 import "./hero-inspector.css";
 
 export function HeroInspector() {
-  const { carryCampaign, href, text } = useSiteLanguage();
+  const { carryCampaign, currency, href, locale, proHref, text } = useSiteLanguage();
+  const { trackEvent } = useCookieSettings();
+  const surface = "home_inspector";
+  const impression = useProImpression(surface);
   const [selected, select] = createSignal<UpgradeId>("next");
   const example = () => upgrades[selected()];
   const sample = createMemo(() => upgradeSample(selected()));
@@ -22,9 +27,16 @@ export function HeroInspector() {
         <button type="button" aria-pressed={selected() === id} onClick={() => select(id)}>{upgrades[id].name}</button>
       }</For>
     </div>
-    <A href={carryCampaign(upgradePreviewPath(href("/playground"), selected()))} class="preview-link">
-      {text(`Inspect the ${example().name} upgrade`, `查看 ${example().name} 升級報告`)} <ArrowRight size={15} aria-hidden="true"/>
-    </A>
+    <div class="preview-actions">
+      <A href={carryCampaign(upgradePreviewPath(href("/playground"), selected()))} class="preview-link">
+        {text(`Inspect the ${example().name} upgrade`, `查看 ${example().name} 升級報告`)} <ArrowRight size={15} aria-hidden="true"/>
+      </A>
+      <A href={proHref(surface)} class="preview-link preview-pro"
+        onClick={() => trackEvent("pro_cta_clicked", { entry_surface: surface })}>
+        {text("Pro: Call-site reports", "Pro：呼叫位置報告")}
+        <span ref={impression}>{annualPrice(currency(), locale())}{text(...perYear)}</span>
+      </A>
+    </div>
     <div class="preview-files">
       <code>{sample().format}</code><code class="mint" aria-live="polite"><PackageText text={sample().pin}/></code>
     </div>

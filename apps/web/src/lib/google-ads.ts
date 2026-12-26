@@ -1,19 +1,20 @@
 import type { SignalConsent } from "@sylphx/sdk/signal";
+import { ldmAdsConsentOk, ldmIsGoogleAdsId, ldmIsToken } from "./lockdocs-media-guards.generated";
 
 export function validGoogleAdsId(id: unknown): id is string {
-  return typeof id === "string" && /^AW-[0-9]{6,15}$/.test(id);
+  return typeof id === "string" && ldmIsGoogleAdsId(id);
 }
 
 export function validGoogleAdsPurchaseLabel(label: unknown): label is string {
-  return typeof label === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(label);
+  return typeof label === "string" && ldmIsToken(label, 64);
 }
 
 export function fullAdsConsent(consent: SignalConsent) {
-  return consent.ad_storage === "granted" && consent.ad_user_data === "granted";
+  return ldmAdsConsentOk(consent.ad_storage === "granted", consent.ad_user_data === "granted");
 }
 
 export function liveCheckoutSessionId(id: unknown): id is string {
-  return typeof id === "string" && /^cs_live_[A-Za-z0-9_-]{1,124}$/.test(id);
+  return typeof id === "string" && id.startsWith("cs_live_") && ldmIsToken(id.slice(8), 124);
 }
 
 export const purchaseConversionPath = "/api/billing/purchase-conversion";

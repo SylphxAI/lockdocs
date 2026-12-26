@@ -1,5 +1,7 @@
+import { lmHttpsOriginShapeOk } from "./lockdocs-money.generated";
+
 export function httpsOrigin(value: string | undefined): string | null {
-  if (!value || !/^https:\/\/[^/\\?#@\s%]+\/?$/.test(value)) return null;
+  if (!value || !lmHttpsOriginShapeOk(value)) return null;
   try {
     const url = new URL(value);
     return url.protocol === "https:" && url.hostname && !url.username && !url.password

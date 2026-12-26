@@ -16,6 +16,7 @@ import { knownCheckoutSurface, pricingCheckoutSurface, proPrice, type CheckoutSu
 import { pricingPath, signInHref } from "./auth-entry";
 import { currencyCodePattern, liveCheckoutSessionId } from "./google-ads";
 import { checkoutIntent, checkoutIntentField, checkoutRetryCookie, mintCheckoutIntent, parseRetryCookie, retryCookieMaxAge, serializeRetryCookie } from "./checkout-intent";
+import { lmCurrencyDecDiv, lmEntitlementStatus, lmIsMoneyParent, lmIsParentSegment, lmPageTokenLenOk, lmSeatsValid, lmTermsLenOk, lmTokenLenOk } from "./lockdocs-money.generated";
 
 const feature = "lockdocs_pro_seat_year";
 const product = catalogue.spec.products.find((item) => item.key === feature);
@@ -27,7 +28,7 @@ function config() {
   const origin = appOrigin();
   const parent = process.env.SYLPHX_MONEY_PARENT;
   const key = process.env.SYLPHX_PUBLISHABLE_KEY;
-  if (!origin || !base || !key || !parent || !/^orgs\/[A-Za-z0-9_-]+\/projects\/[A-Za-z0-9_-]+\/envs\/[A-Za-z0-9_-]+$/.test(parent)) return null;
+  if (!origin || !base || !key || !parent || !lmIsMoneyParent(parent)) return null;
   return { base, origin, parent, key };
 }
 
@@ -38,8 +39,8 @@ function checkoutConfig() {
   const secret = process.env.SYLPHX_MONEY_API_KEY;
   const termsText = process.env.LOCKDOCS_CCR_TERMS_TEXT?.trim();
   const termsVersion = process.env.LOCKDOCS_CCR_TERMS_VERSION?.trim();
-  if (!cfg || !secret || !price || !termsText || Array.from(termsText).length > 1200 ||
-    !termsVersion || Array.from(termsVersion).length > 64 || !authConfigured()) return null;
+  if (!cfg || !secret || !price || !termsText || !termsVersion ||
+    !lmTermsLenOk(Array.from(termsText).length, Array.from(termsVersion).length) || !authConfigured()) return null;
   return { ...cfg, price, secret, termsText, termsVersion };
 }
 
@@ -177,7 +178,7 @@ export async function checkout(request: Request) {
           const id = typeof body.name === "string" && body.name.startsWith(prefix) ? body.name.slice(prefix.length) : "";
           // Money normally returns a resource name; also accept an explicit ID if no name is supplied.
           const bindingId = body.name == null && typeof body.checkout_session_id === "string" ? body.checkout_session_id : id;
-          if (/^[A-Za-z0-9_-]{1,128}$/.test(bindingId)) {
+          if (lmIsParentSegment(bindingId, 1, 128)) {
             void signalCheckoutStarted(bindingId, currency, privacy, request.headers, surface).catch(() => console.warn("Checkout started signal unavailable"));
             void bindCheckoutAttribution({ checkoutSessionId: bindingId }, {
               apiKey: cfg.key, baseUrl: cfg.base, headers: request.headers, privacy, attribution,
@@ -218,8 +219,10 @@ export async function verifiedPaidCheckout(session: Session, sid: string) {
     const redeemed = await redemption.json();
     const name = redeemed?.checkout_session;
     const prefix = cfg.parent + "/checkout_sessions/";
-    if (redeemed?.paid !== true || typeof name !== "string" || !name.startsWith(prefix) ||
-        !/^chk[_-][A-Za-z0-9_-]{1,128}$/.test(name.slice(prefix.length))) return null;
+    const suffix = typeof name === "string" && name.startsWith(prefix) ? name.slice(prefix.length) : "";
+    if (redeemed?.paid !== true || suffix.length < 5 ||
+        !(suffix.startsWith("chk_") || suffix.startsWith("chk-")) ||
+        !lmIsParentSegment(suffix.slice(4), 1, 128)) return null;
 
     const response = await providerFetch(new URL("/v1/" + name, cfg.base), { headers });
     if (response.status !== 200) return null;
@@ -230,7 +233,7 @@ export async function verifiedPaidCheckout(session: Session, sid: string) {
     const { amount_total: amount, currency_code: currency } = checkout;
     if (!Number.isSafeInteger(amount) || amount <= 0 || typeof currency !== "string" || !currencyCodePattern.test(currency)) return null;
     return {
-      name, value: amount / (zeroDecimal.has(currency) ? 1 : threeDecimal.has(currency) ? 1000 : 100), currency,
+      name, value: amount / lmCurrencyDecDiv(zeroDecimal.has(currency) ? 1 : threeDecimal.has(currency) ? 2 : 0), currency,
       entry_surface: knownCheckoutSurface(checkout.metadata?.entry_surface) ?? pricingCheckoutSurface,
     };
   } catch {
@@ -283,10 +286,10 @@ export async function getEntitlement(session: Session | null): Promise<Entitleme
     const url = resource(cfg, "entitlement_grants:getMine");
     url.searchParams.set("feature", feature);
     const response = await providerFetch(url, { headers });
-    if (!response.ok) return unavailable;
-    const body = await response.json();
-    if (body?.subject_id !== session.id || typeof body.entitled !== "boolean") return unavailable;
-    return body.entitled ? { status: "entitled", entitled: true } : { status: "not_entitled", entitled: false };
+    const body = response.ok ? await response.json() : null;
+    const status = lmEntitlementStatus(response.ok, body?.subject_id === session.id, typeof body?.entitled === "boolean", body?.entitled === true);
+    if (status === 0) return unavailable;
+    return status === 2 ? { status: "entitled", entitled: true } : { status: "not_entitled", entitled: false };
   } catch {
     return unavailable;
   }
@@ -301,10 +304,10 @@ function licence(value: unknown, expectedProduct: string): LicenceToken | null {
   if (!value || typeof value !== "object") return null;
   const item = value as Partial<LicenceToken>;
   const { token, token_product, issue_time, expire_time, seats } = item;
-  if (typeof token !== "string" || !token || token.length > 16_384 || token_product !== expectedProduct ||
+  if (typeof token !== "string" || !lmTokenLenOk(token.length) || token_product !== expectedProduct ||
     typeof issue_time !== "string" || !Number.isFinite(Date.parse(issue_time)) ||
     typeof expire_time !== "string" || !(Date.parse(expire_time) > Date.now()) ||
-    typeof seats !== "number" || !Number.isSafeInteger(seats) || seats < 1) return null;
+    typeof seats !== "number" || !lmSeatsValid(seats)) return null;
   return { token, token_product, issue_time, expire_time, seats };
 }
 
@@ -313,7 +316,7 @@ export async function listMine(session: Session | null, options: { pageToken?: s
   if (!session) return { status: "unauthenticated" };
   const unavailable = { status: "unavailable" } as const;
   const cfg = config();
-  if (!cfg || !tokenProduct || (options.pageToken?.length ?? 0) > 2048) return unavailable;
+  if (!cfg || !tokenProduct || !lmPageTokenLenOk(options.pageToken?.length ?? 0)) return unavailable;
   try {
     const headers = await endUserHeaders(cfg, session);
     if (!headers) return unavailable;

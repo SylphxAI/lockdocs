@@ -1,0 +1,81 @@
+// Single-source proved Silex kernel for LockDocs billing, entitlement, and HTTPS origin guards.
+// Pure u64 leaf functions: zero loops, zero heap, zero imports, constant stack.
+
+#[total]
+#[stack_budget(64)]
+#[export_c]
+pub fn lm_parent_seg_byte_ok(b: u64) -> u64
+    ensures { result <= 1 }
+{
+    if (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95 || b == 45 {
+        1
+    } else {
+        0
+    }
+}
+
+// code: 1 = zero-decimal currency, 2 = three-decimal currency, other = standard two-decimal
+#[total]
+#[stack_budget(64)]
+#[export_c]
+pub fn lm_currency_dec_div(code: u64) -> u64
+    ensures { result == 1 || result == 100 || result == 1000 }
+{
+    if code == 1 { 1 } else if code == 2 { 1000 } else { 100 }
+}
+
+#[total]
+#[stack_budget(64)]
+#[export_c]
+pub fn lm_terms_len_ok(terms_len: u64, ver_len: u64) -> u64
+    ensures { result <= 1 }
+{
+    if terms_len >= 1 && terms_len <= 1200 && ver_len >= 1 && ver_len <= 64 { 1 } else { 0 }
+}
+
+#[total]
+#[stack_budget(64)]
+#[export_c]
+pub fn lm_seats_valid(seats: u64) -> u64
+    ensures { result <= 1 }
+{
+    if seats >= 1 { 1 } else { 0 }
+}
+
+#[total]
+#[stack_budget(64)]
+#[export_c]
+pub fn lm_token_len_ok(len: u64) -> u64
+    ensures { result <= 1 }
+{
+    if len >= 1 && len <= 16384 { 1 } else { 0 }
+}
+
+#[total]
+#[stack_budget(64)]
+#[export_c]
+pub fn lm_page_token_len_ok(len: u64) -> u64
+    ensures { result <= 1 }
+{
+    if len <= 2048 { 1 } else { 0 }
+}
+
+// return: 0=unavailable, 1=not_entitled, 2=entitled
+#[total]
+#[stack_budget(64)]
+#[export_c]
+pub fn lm_entitlement_status(ok: u64, sub_match: u64, bool_ok: u64, entitled: u64) -> u64
+    ensures { result <= 2 }
+{
+    if ok != 1 || sub_match != 1 || bool_ok != 1 || entitled > 1 { return 0; }
+    if entitled == 1 { 2 } else { 1 }
+}
+
+#[total]
+#[stack_budget(64)]
+#[export_c]
+pub fn lm_https_origin_char_bad(b: u64) -> u64
+    ensures { result <= 1 }
+{
+    if b <= 32 || b == 35 || b == 37 || b == 47 || b == 63 || b == 64 || b == 92 { 1 } else { 0 }
+}

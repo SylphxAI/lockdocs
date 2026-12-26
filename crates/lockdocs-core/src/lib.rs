@@ -4,6 +4,7 @@
 //! opt-out and offline controls keep installed/cached answers local.
 
 pub mod bm25;
+pub mod budget_kernel;
 pub mod cache;
 pub mod semantic;
 // Preserve the public module names without retaining local implementations.

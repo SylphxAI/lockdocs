@@ -12,7 +12,7 @@ readme.workspace = true
 documentation = "https://docs.rs/lockdocs-core"
 keywords.workspace = true
 categories = ["development-tools", "parser-implementations"]
-include = ["src/**", "LICENSE"]
+include = ["src/**", "build.rs", "LICENSE"]
 
 [dependencies]
 anyhow = "1"

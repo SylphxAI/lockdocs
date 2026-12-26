@@ -1,3 +1,10 @@
+import {
+  lgHostHeaderOk,
+  lgPublicOriginVerdict,
+  lgSchemeHttpOrHttps,
+  lgTargetOriginOk,
+} from "./lockdocs-guards.generated";
+
 const authorityPattern = /^[a-zA-Z0-9.-]+(?::[0-9]{1,5})?$/;
 
 export function authorityHostname(authority: string | null) {
@@ -21,16 +28,24 @@ function hostForProtocol(authority: string, protocol: string) {
 // rule, never from another public Host. The configured origin owns redirects.
 export function hasPublicOrigin(request: Request, expected: string): boolean {
   const target = new URL(expected);
-  if (target.protocol !== "https:" || target.origin !== expected) return false;
+  if (lgTargetOriginOk(target.protocol === "https:" ? 1 : 0, target.origin === expected ? 1 : 0) !== 1) return false;
   const url = new URL(request.url);
-  if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+  if (lgSchemeHttpOrHttps(url.protocol === "http:" ? 1 : 0, url.protocol === "https:" ? 1 : 0) !== 1) return false;
   const host = request.headers.get("host");
-  if (host !== null && hostForProtocol(host, url.protocol) !== url.host) return false;
+  if (lgHostHeaderOk(host !== null ? 1 : 0, host !== null && hostForProtocol(host, url.protocol) === url.host ? 1 : 0) !== 1) return false;
 
   const forwardedHost = request.headers.get("x-forwarded-host");
   const forwardedProto = request.headers.get("x-forwarded-proto");
-  if (forwardedHost === null && forwardedProto === null) return url.origin === expected;
-  if (forwardedProto !== "https" || forwardedHost === null ||
-      hostForProtocol(forwardedHost, "https:") !== target.host) return false;
-  return host !== null && (hostForProtocol(host, "https:") === target.host || isKnativeServiceHost(url.hostname));
+  const hasFwdPair = forwardedHost !== null || forwardedProto !== null ? 1 : 0;
+  const fwdOk = forwardedProto === "https" && forwardedHost !== null &&
+    hostForProtocol(forwardedHost, "https:") === target.host ? 1 : 0;
+  const hostTarget = host !== null && hostForProtocol(host, "https:") === target.host ? 1 : 0;
+  return lgPublicOriginVerdict(
+    hasFwdPair,
+    fwdOk,
+    host !== null ? 1 : 0,
+    hostTarget,
+    isKnativeServiceHost(url.hostname) ? 1 : 0,
+    url.origin === expected ? 1 : 0,
+  ) === 1;
 }

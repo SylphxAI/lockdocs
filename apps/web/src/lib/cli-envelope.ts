@@ -1,9 +1,16 @@
 import { isVerifier, type Consent } from "./cli-consent";
+import {
+  lgCodeLenOk,
+  lgEnvelopeLenOk,
+  lgGrantExpOk,
+  lgGrantLenOk,
+  lgGrantTtlMs,
+} from "./lockdocs-guards.generated";
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 
 const nonceLength = 12;
 const tagLength = 16;
-const lifetime = 90_000;
+const lifetime = lgGrantTtlMs();
 const context = Buffer.from("lockdocs-cli-v1");
 
 function key(secret: string, audience: string) {
@@ -20,11 +27,11 @@ export function sealGrant(secret: string, audience: string, { state, challenge }
 
 export function openGrant(secret: string, audience: string, input: Record<string, unknown>, now = Date.now()) {
   const { code, state, verifier } = input;
-  if (typeof code !== "string" || code.length > 16_000 || !/^[A-Za-z0-9_-]+$/.test(code) ||
+  if (typeof code !== "string" || lgCodeLenOk(code.length) !== 1 || !/^[A-Za-z0-9_-]+$/.test(code) ||
       !isVerifier(state) || !isVerifier(verifier)) return null;
   try {
     const data = Buffer.from(code, "base64url");
-    if (data.length <= nonceLength + tagLength || data.toString("base64url") !== code) return null;
+    if (lgEnvelopeLenOk(data.length) !== 1 || data.toString("base64url") !== code) return null;
     const decipher = createDecipheriv("aes-256-gcm", key(secret, audience), data.subarray(0, nonceLength), { authTagLength: tagLength });
     decipher.setAAD(context);
     decipher.setAuthTag(data.subarray(-tagLength));
@@ -33,8 +40,9 @@ export function openGrant(secret: string, audience: string, input: Record<string
     if (!isVerifier(payload.state) || !isVerifier(payload.challenge) ||
       !timingSafeEqual(Buffer.from(payload.state, "base64url"), Buffer.from(state, "base64url")) ||
       !timingSafeEqual(Buffer.from(payload.challenge, "base64url"), digest) ||
-      !Number.isSafeInteger(payload.exp) || payload.exp <= now || payload.exp > now + lifetime ||
-      typeof payload.grant !== "string" || !payload.grant || payload.grant.length > 4000) return null;
+      !Number.isSafeInteger(payload.exp) || !Number.isSafeInteger(now) || now < 0 ||
+      lgGrantExpOk(payload.exp, now) !== 1 ||
+      typeof payload.grant !== "string" || lgGrantLenOk(payload.grant.length) !== 1) return null;
     return payload.grant as string;
   } catch {
     return null;

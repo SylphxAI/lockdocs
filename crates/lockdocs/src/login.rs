@@ -1,20 +1,17 @@
 //! Native client for the browser consent / verifier-bound code exchange.
 //! The web service owns consent, code encryption, and account licence lookup.
 
+use crate::codec::{base64url_encode_nopad, ct_eq, parse_form_urlencoded, sha256};
 use crate::pro::{POLICY, TEST_POLICY};
 use anyhow::{anyhow, bail, Context, Result};
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use mcp_kit::licence::{self, LicencePolicy};
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 use std::env::{self, VarError};
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
-use subtle::ConstantTimeEq;
-use url::Url;
 
 // The production LOCKDOCS_APP_ORIGIN declared in sylphx.toml.
 const PRODUCTION_WEB_ORIGIN: &str = "https://lockdocs.sylphx.com";
@@ -35,15 +32,11 @@ pub fn run(test: bool, no_browser: bool) -> Result<()> {
     let mut random = [0u8; 64];
     getrandom::fill(&mut random).map_err(|_| anyhow!("cannot generate secure sign-in randomness"))?;
     let (verifier_bytes, state_bytes) = random.split_at(32);
-    let verifier = URL_SAFE_NO_PAD.encode(verifier_bytes);
-    let state = URL_SAFE_NO_PAD.encode(state_bytes);
-    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier_bytes));
+    let verifier = base64url_encode_nopad(verifier_bytes);
+    let state = base64url_encode_nopad(state_bytes);
+    let challenge = base64url_encode_nopad(&sha256(verifier_bytes));
 
-    let mut url = origin.join("/cli/authorize")?;
-    url.query_pairs_mut()
-        .append_pair("port", &port.to_string())
-        .append_pair("state", &state)
-        .append_pair("challenge", &challenge);
+    let url = format!("{}/cli/authorize?port={port}&state={state}&challenge={challenge}", origin.serialized);
     {
         let mut out = io::stdout().lock();
         writeln!(out, "Open this URL in your browser to sign in:\n{url}")?;
@@ -61,7 +54,12 @@ pub fn run(test: bool, no_browser: bool) -> Result<()> {
     Ok(())
 }
 
-fn login_origin(test: bool) -> Result<Url> {
+struct Origin {
+    scheme: &'static str,
+    serialized: String,
+}
+
+fn login_origin(test: bool) -> Result<Origin> {
     match env::var("LOCKDOCS_WEB_URL") {
         Ok(origin) => web_origin(&origin),
         Err(VarError::NotPresent) if test => bail!("set LOCKDOCS_WEB_URL to a test service origin when using --test"),
@@ -70,7 +68,7 @@ fn login_origin(test: bool) -> Result<Url> {
     }
 }
 
-fn web_origin(input: &str) -> Result<Url> {
+fn web_origin(input: &str) -> Result<Origin> {
     let invalid = || anyhow!("LOCKDOCS_WEB_URL must be an HTTPS origin (http://127.0.0.1 is allowed for local testing)");
     let (scheme, rest) = input.split_once("://").ok_or_else(invalid)?;
     let authority = rest.strip_suffix('/').unwrap_or(rest);
@@ -83,14 +81,54 @@ fn web_origin(input: &str) -> Result<Url> {
     {
         return Err(invalid());
     }
-    let origin = Url::parse(input).map_err(|_| invalid())?;
-    if !origin.has_host() || origin.port() == Some(0) {
+    let (host, port) = if let Some(rest) = authority.strip_prefix('[') {
+        let (h, after) = rest.split_once(']').ok_or_else(invalid)?;
+        let port = match after {
+            "" => None,
+            p => {
+                let digits = p.strip_prefix(':').ok_or_else(invalid)?;
+                if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                    return Err(invalid());
+                }
+                let num: u16 = digits.parse().map_err(|_| invalid())?;
+                if num == 0 {
+                    return Err(invalid());
+                }
+                Some(num)
+            }
+        };
+        (&authority[..h.len() + 2], port)
+    } else {
+        match authority.rsplit_once(':') {
+            Some((h, p)) if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) => {
+                let num: u16 = p.parse().map_err(|_| invalid())?;
+                if num == 0 {
+                    return Err(invalid());
+                }
+                (h, Some(num))
+            }
+            Some(_) => return Err(invalid()),
+            None => (authority, None),
+        }
+    };
+    if host.is_empty() {
         return Err(invalid());
     }
-    Ok(origin)
+    let norm_scheme = if scheme == "https" { "https" } else { "http" };
+    let serialized = match port {
+        Some(p) if (norm_scheme == "https" && p == 443) || (norm_scheme == "http" && p == 80) => {
+            format!("{norm_scheme}://{host}")
+        }
+        Some(p) => format!("{norm_scheme}://{host}:{p}"),
+        None => format!("{norm_scheme}://{host}"),
+    };
+    Ok(Origin {
+        scheme: norm_scheme,
+        serialized,
+    })
 }
 
-fn open_browser(url: &Url) {
+fn open_browser(url: &str) {
     let mut command = if cfg!(target_os = "macos") {
         Command::new("open")
     } else if cfg!(windows) {
@@ -100,13 +138,7 @@ fn open_browser(url: &Url) {
     } else {
         Command::new("xdg-open")
     };
-    if let Ok(mut child) = command
-        .arg(url.as_str())
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    {
+    if let Ok(mut child) = command.arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
         std::thread::spawn(move || {
             let _ = child.wait();
         });
@@ -193,15 +225,15 @@ fn callback_code(target: &str, expected_state: &str) -> Option<String> {
     }
     let mut state = None;
     let mut code = None;
-    for (name, value) in url::form_urlencoded::parse(query.as_bytes()) {
+    for (name, value) in parse_form_urlencoded(query) {
         match name.as_ref() {
             "state" if state.is_none() => state = Some(value),
-            "code" if code.is_none() && !value.is_empty() && !value.chars().any(char::is_control) => code = Some(value.into_owned()),
+            "code" if code.is_none() && !value.is_empty() && !value.chars().any(char::is_control) => code = Some(value),
             // Never accept a grant or any other credential from the browser URL.
             _ => return None,
         }
     }
-    if !bool::from(state?.as_bytes().ct_eq(expected_state.as_bytes())) {
+    if !ct_eq(state?.as_bytes(), expected_state.as_bytes()) {
         return None;
     }
     code
@@ -212,10 +244,10 @@ struct ExchangeResponse {
     grant: String,
 }
 
-fn exchange(origin: &Url, code: &str, state: &str, verifier: &str) -> Result<String> {
-    let url = origin.join("/api/cli/exchange")?;
+fn exchange(origin: &Origin, code: &str, state: &str, verifier: &str) -> Result<String> {
+    let url = format!("{}/api/cli/exchange", origin.serialized);
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .https_only(origin.scheme() == "https")
+        .https_only(origin.scheme == "https")
         .proxy(None)
         .max_redirects(0)
         .http_status_as_error(false)

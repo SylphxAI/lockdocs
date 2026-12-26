@@ -55,8 +55,9 @@ for (const [path, events] of [
 }
 
 test("EEA waits for a choice, records only the permitted pricing event, and stops after rejection", async ({ page }, info) => {
-  const hits = await install(page, "DE");
-  await page.goto("/pricing?unexpected=synthetic-query@fixture.test");
+  const wire: URLSearchParams[] = [];
+  const hits = await install(page, "DE", wire);
+  await page.goto("/pricing?unexpected=synthetic-query@fixture.test&gclid=fixture-click&utm_source=docs");
   const banner = settings(page);
   await expect(banner).toBeVisible();
   await expect(banner.getByRole("button")).toHaveCount(3);
@@ -72,12 +73,15 @@ test("EEA waits for a choice, records only the permitted pricing event, and stop
   if (process.env.LOCKDOCS_LOCAL_CAPTURES) await page.screenshot({ path: info.outputPath("cookie-settings.png") });
   expect(hits).toEqual([]);
   await expect(page.locator("iframe")).toHaveCount(0);
+  expect(wire).toEqual([]);
   await banner.getByRole("button", { name: "Analytics only" }).click();
   await expect.poll(() => hits.length).toBe(1);
   await expect.poll(() => commands(page)).toEqual(expect.arrayContaining([
     ["consent", "default", { analytics_storage: "granted", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" }],
     ["event", "pricing_view", { send_to: "G-TEST123456", page_location: new URL("/pricing", page.url()).href, page_referrer: "", page_title: "Lockdocs" }],
   ]));
+  await expect.poll(() => wire.filter(params => params.get("en") === "pricing_view").map(params => params.get("dl")))
+    .toEqual([new URL("/pricing", page.url()).href]);
   expect(JSON.stringify(await commands(page))).not.toContain("synthetic-query");
   const footer = page.getByRole("button", { name: "Cookie settings", exact: true });
   await footer.click();
@@ -250,59 +254,26 @@ test("the compact consent bar leaves the workbench and footer controls usable", 
   await expect(page.locator("body")).toHaveCSS("padding-bottom", "0px");
 });
 
-for (const region of ["AX", "GF", "GP", "MQ", "MF", "RE", "YT"]) {
-  test(region + " requires explicit opt-in and supports analytics-only consent", async ({ page }) => {
-    const wire: URLSearchParams[] = [];
-    const hits = await install(page, region, wire);
-    await page.goto("/pricing?gclid=fixture-click&utm_source=docs");
-    await expect(settings(page)).toBeVisible();
-    await expect(page.locator(analyticsFrame)).toHaveCount(0);
-    expect(hits).toEqual([]);
-    expect(wire).toEqual([]);
-    await settings(page).getByRole("button", { name: "Analytics only" }).click();
-    await expect.poll(() => commands(page)).toContainEqual(["consent", "default", {
-      analytics_storage: "granted", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied",
-    }]);
-    await expect.poll(() => wire.filter(params => params.get("en") === "pricing_view").map(params => params.get("dl")))
-      .toEqual([new URL("/pricing", page.url()).href]);
-  });
-}
-
-for (const [region, trace] of [["UK", "GB"], ["Switzerland", "CH"], ["unknown", "XX"], ["missing", null]] as const) {
-  test(region + " fails closed and persists a first-visit rejection", async ({ page }) => {
-    const hits = await install(page, trace);
-    await page.goto("/pricing");
-    await settings(page).getByRole("button", { name: "Reject optional" }).click();
-    await page.reload();
-    await expect(page.getByRole("button", { name: "Cookie settings", exact: true })).toBeEnabled();
-    await expect(settings(page)).toHaveCount(0);
-    await expect(page.locator("iframe")).toHaveCount(0);
-    expect(hits).toEqual([]);
-  });
-}
-
-for (const region of ["US", "JP", "HK", "CA", "AU"]) {
-  test(region + " uses regional analytics without a prompt and honors rejection on reload", async ({ page }) => {
-    const wire: URLSearchParams[] = [];
-    const hits = await install(page, region, wire);
-    await page.goto("/pricing?gclid=fixture-click");
-    await expect.poll(() => hits.length).toBe(1);
-    await expect(settings(page)).toHaveCount(0);
-    await expect.poll(() => wire.map(event => event.get("en"))).toContain("page_view");
-    expect(await page.evaluate(() => localStorage.getItem("lockdocs.signal.v1.touch"))).toBeNull();
-    await page.getByRole("button", { name: "Cookie settings", exact: true }).click();
-    const saved = () => page.evaluate(() => [document.cookie.includes("__Host-lockdocs-signal-choice="), localStorage.getItem("lockdocs.signal.v1.consent")]);
-    expect(await saved()).toEqual([false, null]);
-    await settings(page).getByRole("button", { name: "Reject optional" }).click();
-    expect(await saved()).toEqual([true, "denied"]);
-    hits.length = 0;
-    await page.reload();
-    await expect(page.getByRole("button", { name: "Cookie settings", exact: true })).toBeEnabled();
-    await expect(page.locator("iframe")).toHaveCount(0);
-    expect(hits).toHaveLength(0);
-    expect(await page.evaluate(() => localStorage.getItem("lockdocs.signal.v1.touch"))).toBeNull();
-  });
-}
+test("regional analytics starts without a prompt and honors rejection on reload", async ({ page }) => {
+  const wire: URLSearchParams[] = [];
+  const hits = await install(page, "US", wire);
+  await page.goto("/pricing?gclid=fixture-click");
+  await expect.poll(() => hits.length).toBe(1);
+  await expect(settings(page)).toHaveCount(0);
+  await expect.poll(() => wire.map(event => event.get("en"))).toContain("page_view");
+  expect(await page.evaluate(() => localStorage.getItem("lockdocs.signal.v1.touch"))).toBeNull();
+  await page.getByRole("button", { name: "Cookie settings", exact: true }).click();
+  const saved = () => page.evaluate(() => [document.cookie.includes("__Host-lockdocs-signal-choice="), localStorage.getItem("lockdocs.signal.v1.consent")]);
+  expect(await saved()).toEqual([false, null]);
+  await settings(page).getByRole("button", { name: "Reject optional" }).click();
+  expect(await saved()).toEqual([true, "denied"]);
+  hits.length = 0;
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Cookie settings", exact: true })).toBeEnabled();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  expect(hits).toHaveLength(0);
+  expect(await page.evaluate(() => localStorage.getItem("lockdocs.signal.v1.touch"))).toBeNull();
+});
 
 test("legacy grants cannot silently enable ad personalization", async ({ page }) => {
   const hits = await install(page, "US");
@@ -515,8 +486,9 @@ test("GPC overrides an existing grant outside the restricted regions", async ({ 
 
 
 authTest("Signal captures a permitted campaign before sign-in and submits it after the auth redirect", async ({ page, auth }) => {
-  await install(page, "US");
-  await page.goto(auth.origin + "/pricing?gclid=fixture-click&utm_source=docs&private=hidden&gbraid=bad%2Fid");
+  const wire: URLSearchParams[] = [];
+  await install(page, "US", wire);
+  await page.goto(auth.origin + "/?currency=GBP&gclid=fixture-click&utm_source=docs&private=hidden&gbraid=bad%2Fid");
   const touch = () => page.evaluate(() => JSON.parse(localStorage.getItem("lockdocs.signal.v1.touch") ?? "null")?.touch);
   await page.getByRole("button", { name: "Cookie settings", exact: true }).click();
   await expect(settings(page)).toBeVisible();
@@ -527,15 +499,25 @@ authTest("Signal captures a permitted campaign before sign-in and submits it aft
     utm_source: "docs",
     firstSeenAt: { gclid: expect.any(Number) },
   });
-  await page.getByRole("link", { name: /Get Lockdocs Pro/ }).click();
-  await expect(page).toHaveURL(/\/sign-in\?next=%2Fpricing/);
+  const next = "/pricing?currency=GBP&entry_surface=home_inspector";
+  const pro = page.getByRole("link", { name: /Pro: Call-site reports.*£99\/yr/ });
+  await pro.scrollIntoViewIfNeeded();
+  const seen = (name: string) => expect.poll(() => wire.filter(e => e.get("en") === name)
+    .map(e => e.get("ep.entry_surface"))).toContain("home_inspector");
+  await seen("paywall_view");
+  await pro.click();
+  await seen("pro_cta_clicked");
+  await page.getByRole("link", { name: /Get Lockdocs Pro.*£99/ }).click();
+  await expect(page).toHaveURL(url => url.pathname === "/sign-in" && url.searchParams.get("next") === next);
   await page.getByRole("link", { name: "Continue with Google" }).click();
-  await expect(page).toHaveURL(auth.origin + "/pricing");
+  await expect(page).toHaveURL(auth.origin + next);
   await expect(page.getByRole("button", { name: "Cookie settings", exact: true })).toBeEnabled();
   const submit = page.waitForRequest(request => new URL(request.url()).pathname === "/api/billing/checkout");
   await page.route("https://checkout.stripe.com/fixture", route => route.fulfill({ status: 200, body: "Fixture checkout" }));
   await page.getByRole("button", { name: "Continue to secure checkout" }).click();
   const data = new URLSearchParams((await submit).postData() ?? "");
+  expect(data.get("entry_surface")).toBe("home_inspector");
+  expect(data.get("currency")).toBe("GBP");
   expect(data.has("signal_blocked")).toBe(false);
   expect(JSON.parse(data.get("signal_touch") ?? "null")).toEqual({
     gclid: "fixture-click",

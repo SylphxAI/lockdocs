@@ -2,7 +2,7 @@ import { locales } from "./locales";
 import catalogue from "../../../../config/money-catalogue.json";
 import { formats } from "./lockfile-formats";
 
-const proSurfaces = ["playground_upgrade_cta", "playground_report_preview", "home_pro_band"] as const;
+const proSurfaces = ["playground_upgrade_cta", "playground_report_preview", "home_pro_band", "home_inspector"] as const;
 export type ProSurface = (typeof proSurfaces)[number];
 const articleSurfaces = {
   "/compare": "article_compare",

@@ -1,0 +1,9 @@
+# Single-source lock for sx/lockdocs_money/lockdocs_money.sx
+sx_sha256=218df7aa43484aec029cfc222912c929581c995aae6f6ca7a3e5b3cb5e0cffe9
+wasm_sha256=b7f696877295d93fbdaab810d34aa6a337f8288945fe9c1dc375aaccd2f8997e
+wasm_bytes=489
+wasm_compiler=stage2.elf
+v12_wasm_bytes=908
+ts_sha256=37d42f6f219240880c9b43ef2eec5b89941d16c640e71514819411d54608a227
+exports=lm_parent_seg_byte_ok,lm_currency_dec_div,lm_terms_len_ok,lm_seats_valid,lm_token_len_ok,lm_page_token_len_ok,lm_entitlement_status,lm_https_origin_char_bad
+proof=tv=8/8(structural=0)

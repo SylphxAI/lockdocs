@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parse } from "smol-toml";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { liveOpsMetadata } from "../src/lib/liveops-metadata";
 import {
   acknowledgeOffer,
@@ -17,6 +17,7 @@ import {
   verifySignedManifest,
 } from "../src/lib/liveops-offer";
 import { signalChoiceCookie } from "../src/lib/signal-privacy";
+import { type LoopbackReply, startLoopbackServer } from "./support/loopback-http";
 
 const SALT = "fixture_lockdocs_salt_test_only";
 const SERVER_KEY = "lvo_sk_lockdocs_fixture";
@@ -73,40 +74,40 @@ function decision(arm: OfferArm, payload?: unknown) {
 }
 
 type Query = { subject_id: string; nonce: string; workspace_id: string; manifest_version: number };
-function signedDecision(query: Query, result: object) {
+function signedDecision(query: Query, result: object): LoopbackReply {
   const signature = signLiveOpsManifestPayload(["growth.liveops.subject.v1", query, result], SALT);
-  return Response.json({ ...result, signature });
+  return { body: { ...result, signature } };
 }
 
-function growth(arm: OfferArm, replies: {
-  manifest?: () => Response;
-  evaluate?: (query: Query) => Response;
-  event?: () => Response;
+async function growth(t: TestContext, arm: OfferArm, replies: {
+  manifest?: () => LoopbackReply;
+  evaluate?: (query: Query) => LoopbackReply;
+  event?: () => LoopbackReply;
 } = {}) {
   resetLiveOpsManifestCacheForTest();
   const queries: Query[] = [];
   const events: Record<string, unknown>[] = [];
   const calls: string[] = [];
-  const send = async (input: string | URL | Request, init?: RequestInit) => {
-    const path = String(input).replace(ENV.GROWTH_LIVEOPS_BASE_URL, "");
-    const route = `${init?.method} ${path}`;
+  const server = await startLoopbackServer((req) => {
+    const route = `${req.method} ${req.path}${req.search}`;
     calls.push(route);
     switch (route) {
       case "GET /v1/liveops/runtime/manifest?mode=signed":
-        return replies.manifest?.() ?? Response.json(signedEnvelope());
+        return replies.manifest?.() ?? { body: signedEnvelope() };
       case "POST /v1/liveops/runtime/manifest": {
-        const query: Query = JSON.parse(String(init?.body));
+        const query: Query = JSON.parse(req.body);
         queries.push(query);
         return replies.evaluate?.(query) ?? signedDecision(query, decision(arm));
       }
       case "POST /v1/liveops/runtime/funnel-events":
-        events.push(JSON.parse(String(init?.body)));
-        return replies.event?.() ?? Response.json({ ...decision(arm), accepted: true, deduplicated: events.length > 1 });
+        events.push(JSON.parse(req.body));
+        return replies.event?.() ?? { body: { ...decision(arm), accepted: true, deduplicated: events.length > 1 } };
       default:
-        throw new Error("Unexpected Growth request");
+        return { status: 500, body: { error: "Unexpected Growth request" } };
     }
-  };
-  return { options: { env: ENV, nowMs: NOW, send: send as typeof fetch }, calls, queries, events };
+  });
+  t.after(() => server.close());
+  return { options: { env: { ...ENV, GROWTH_LIVEOPS_BASE_URL: server.url }, nowMs: NOW }, calls, queries, events };
 }
 
 function request(pin = "", choice = "analytics_only", gpc = false) {
@@ -116,7 +117,7 @@ function request(pin = "", choice = "analytics_only", gpc = false) {
   });
 }
 
-async function render(options: ReturnType<typeof growth>["options"]) {
+async function render(options: Awaited<ReturnType<typeof growth>>["options"]) {
   const { setCookie, ...result } = await presentPricingOffer(request(), "USD", true, options);
   assert.ok(setCookie && result.receipt);
   const cookie = setCookie.split(";")[0];
@@ -140,8 +141,8 @@ test("signed cache accepts omitted USD currency and rejects tampering or invalid
 });
 
 for (const arm of ["control", "upgrade_proof", "holdout"] as const) {
-  test(`Growth ${arm}: signed evaluation, acknowledged exposure and checkout credit`, async () => {
-    const { options, queries, events } = growth(arm);
+  test(`Growth ${arm}: signed evaluation, acknowledged exposure and checkout credit`, async (t) => {
+    const { options, queries, events } = await growth(t, arm);
     const { req, pin, data } = await render(options);
     assert.equal(pin.arm, arm);
     assert.equal(data.variant, arm === "holdout" ? "control" : arm);
@@ -175,8 +176,8 @@ for (const arm of ["control", "upgrade_proof", "holdout"] as const) {
   });
 }
 
-test("a matching pin keeps its subject and expiry but needs a fresh Growth challenge", async () => {
-  const { options, queries } = growth("upgrade_proof");
+test("a matching pin keeps its subject and expiry but needs a fresh Growth challenge", async (t) => {
+  const { options, queries } = await growth(t, "upgrade_proof");
   const { req, pin } = await render(options);
   const next = await presentPricingOffer(req, "USD", true, { ...options, nowMs: NOW + 1000 });
   assert.ok(next.receipt);
@@ -187,8 +188,8 @@ test("a matching pin keeps its subject and expiry but needs a fresh Growth chall
 });
 
 for (const change of [{ manifestVersion: 2 }, { currency: "EUR" }, { arm: "control" }, { arm: "holdout" }] as const) {
-  test(`existing v2 pin mismatch ${JSON.stringify(change)} cannot be reassigned or receive a receipt`, async () => {
-    const { options, events } = growth("upgrade_proof");
+  test(`existing v2 pin mismatch ${JSON.stringify(change)} cannot be reassigned or receive a receipt`, async (t) => {
+    const { options, events } = await growth(t, "upgrade_proof");
     const cookie = formatOfferPinCookie(request(), SALT, {
       seed: "abcdef0123456789abcdef0123456789", expiry: NOW_SEC + 3600,
       manifestVersion: 3, arm: "upgrade_proof", currency: "USD", ...change,
@@ -202,7 +203,7 @@ for (const change of [{ manifestVersion: 2 }, { currency: "EUR" }, { arm: "contr
   });
 }
 
-test("invalid, excluded, replayed or inconsistent subject decisions fail closed", async () => {
+test("invalid, excluded, replayed or inconsistent subject decisions fail closed", async (t) => {
   const valid = decision("upgrade_proof");
   const assignment = valid.assignments[KNOB];
   const invalid = {
@@ -216,23 +217,23 @@ test("invalid, excluded, replayed or inconsistent subject decisions fail closed"
     wrongValue: { assignments: { [KNOB]: { ...assignment, value: "control" } } },
     heldTreatment: { in_holdout: true, cohort: "holdout", assignments: { [KNOB]: { ...assignment, assigned_by: "permanent_holdout" } } },
   };
-  const cases: Record<string, (query: Query) => Response> = {
-    unsigned: () => Response.json(valid),
-    tampered: () => Response.json({ ...valid, signature: "0".repeat(64) }),
+  const cases: Record<string, (query: Query) => LoopbackReply> = {
+    unsigned: () => ({ body: valid }),
+    tampered: () => ({ body: { ...valid, signature: "0".repeat(64) } }),
     wrongSubject: q => signedDecision({ ...q, subject_id: "0".repeat(64) }, valid),
     wrongNonce: q => signedDecision({ ...q, nonce: "01995123-0000-7000-8000-0123456789ad" }, valid),
-    timeout: () => { throw new DOMException("timeout", "TimeoutError"); },
+    timeout: () => ({ hang: true }),
   };
   for (const [name, change] of Object.entries(invalid)) cases[name] = q => signedDecision(q, { ...valid, ...change });
   for (const [name, evaluate] of Object.entries(cases)) {
-    const { options, queries, events } = growth("upgrade_proof", { evaluate });
+    const { options, queries, events } = await growth(t, "upgrade_proof", { evaluate });
     assert.deepEqual(await presentPricingOffer(request(), "USD", true, options), FALLBACK, name);
     assert.equal(queries.length, 1, name);
     assert.equal(events.length, 0, name);
   }
 });
 
-test("optional offer_v1 must match the annual Pro entitlement, currency and catalogue prices", async () => {
+test("optional offer_v1 must match the annual Pro entitlement, currency and catalogue prices", async (t) => {
   const key = "lockdocs_pro_seat_year";
   const offer = {
     slot_id: "pricing", sku: key, entitlement: { feature_key: key, tier: "pro" },
@@ -240,8 +241,8 @@ test("optional offer_v1 must match the annual Pro entitlement, currency and cata
     pricing: { currency: "USD", price_key: key, list_price_minor: 12000, due_now_minor: 12000,
       renewal_price_minor: 12000, renewal_period_days: 365, hard_cogs_floor_minor: 1 },
   };
-  const present = (offer_v1: unknown) => {
-    const { options } = growth("upgrade_proof", {
+  const present = async (offer_v1: unknown) => {
+    const { options } = await growth(t, "upgrade_proof", {
       evaluate: q => signedDecision(q, decision("upgrade_proof", { offer_v1 })),
     });
     return presentPricingOffer(request(), "USD", true, options);
@@ -258,13 +259,13 @@ test("optional offer_v1 must match the annual Pro entitlement, currency and cata
   assert.deepEqual(await present(null), FALLBACK);
 });
 
-test("a failed manifest refresh cannot use a stale publication to evaluate a new visitor", async () => {
+test("a failed manifest refresh cannot use a stale publication to evaluate a new visitor", async (t) => {
   for (const failure of ["unsigned", "invalid", "timeout"]) {
     let loads = 0;
-    const { options, queries } = growth("control", { manifest: () => {
-      if (++loads === 1) return Response.json(signedEnvelope());
-      if (failure === "timeout") throw new DOMException("timeout", "TimeoutError");
-      return Response.json({ ...signedEnvelope(), signature: failure === "unsigned" ? undefined : "0".repeat(64) });
+    const { options, queries } = await growth(t, "control", { manifest: () => {
+      if (++loads === 1) return { body: signedEnvelope() };
+      if (failure === "timeout") return { hang: true };
+      return { body: { ...signedEnvelope(), signature: failure === "unsigned" ? undefined : "0".repeat(64) } };
     } });
     await render(options);
     assert.deepEqual(await presentPricingOffer(request(), "USD", true, { ...options, nowMs: NOW + 40_000 }), FALLBACK);
@@ -273,8 +274,8 @@ test("a failed manifest refresh cannot use a stale publication to evaluate a new
   }
 });
 
-test("receipt stages are bound to a single valid, unexpired pin and the rendered fields", async () => {
-  const { options, events } = growth("upgrade_proof");
+test("receipt stages are bound to a single valid, unexpired pin and the rendered fields", async (t) => {
+  const { options, events } = await growth(t, "upgrade_proof");
   const { req, data, cookie, pin } = await render(options);
   const other = await render(options);
   const shown = await acknowledgeOffer(req, data, options);
@@ -294,13 +295,13 @@ test("receipt stages are bound to a single valid, unexpired pin and the rendered
   assert.equal(events.length, 1);
 });
 
-test("unconfirmed, excluded or mismatched exposure never issues a shown receipt", async () => {
+test("unconfirmed, excluded or mismatched exposure never issues a shown receipt", async (t) => {
   for (const failure of ["timeout", "unavailable", "rejected", "excluded", "arm", "cohort"]) {
-    const { options, events } = growth("control", { event: () => {
-      if (failure === "timeout") throw new DOMException("timeout", "TimeoutError");
-      if (failure === "unavailable") return new Response(null, { status: 503 });
+    const { options, events } = await growth(t, "control", { event: () => {
+      if (failure === "timeout") return { hang: true };
+      if (failure === "unavailable") return { status: 503 };
       const arm = failure === "cohort" ? "holdout" : failure === "arm" ? "upgrade_proof" : "control";
-      return Response.json({ ...decision(arm), accepted: failure !== "rejected", excluded: failure === "excluded" });
+      return { body: { ...decision(arm), accepted: failure !== "rejected", excluded: failure === "excluded" } };
     } });
     const { req, data } = await render(options);
     assert.equal(await acknowledgeOffer(req, data, options), null, failure);
@@ -309,8 +310,8 @@ test("unconfirmed, excluded or mismatched exposure never issues a shown receipt"
   }
 });
 
-test("consent or GPC veto clears the pin and blocks evaluation, exposure and checkout credit", async () => {
-  const { options, calls } = growth("control");
+test("consent or GPC veto clears the pin and blocks evaluation, exposure and checkout credit", async (t) => {
+  const { options, calls } = await growth(t, "control");
   const { req, cookie, data } = await render(options);
   const shown = await acknowledgeOffer(req, data, options);
   assert.ok(shown);
@@ -340,8 +341,8 @@ test("strict web isolation passes LiveOps reader keys without requiring Hosting 
   for (const key of keys) assert.equal(Object.hasOwn(blueprint.env as object, key), false, key);
 });
 
-test("missing either LiveOps credential keeps consenting requests on control without network calls", async () => {
-  const { options, calls } = growth("control");
+test("missing either LiveOps credential keeps consenting requests on control without network calls", async (t) => {
+  const { options, calls } = await growth(t, "control");
   for (const env of [{}, { GROWTH_LIVEOPS_SIGNING_SALT: SALT }, { GROWTH_LIVEOPS_SERVER_KEY: SERVER_KEY }]) {
     assert.deepEqual(await presentPricingOffer(request(), "USD", true, { ...options, env }), FALLBACK);
   }

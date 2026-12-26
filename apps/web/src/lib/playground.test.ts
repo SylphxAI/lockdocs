@@ -17,6 +17,17 @@ test("all eight Playground formats have working samples", () => {
   for (const format of formats) assert.ok(pins(format, samples[format]).length > 0, format);
 });
 
+test("npm and Bun preserve distinct pins regardless of install depth", () => {
+  const expected = [["x@1.0.0", "npm", "release"], ["x@2.0.0", "npm", "release"]];
+  const x = { version: "1.0.0" }, current = { version: "2.0.0", dependencies: { x } };
+  assert.deepEqual(pins("package-lock.json", JSON.stringify({ dependencies: { x: current } })), expected);
+  assert.deepEqual(pins("package-lock.json", JSON.stringify({ packages: {
+    "node_modules/x": current, "node_modules/a/node_modules/x": x, "apps/b/node_modules/x": x,
+    "apps/b": x, "node_modules/b": { ...x, link: true },
+  } })), expected);
+  assert.deepEqual(pins("bun.lock", '{"packages":{"x":["x@2.0.0"],"@scope/a/x":["x@1.0.0"]}}'), expected);
+});
+
 test("pnpm v9 reads importer and package pins, unwrapping peers without duplicating rows", () => {
   assert.deepEqual(pins("pnpm-lock.yaml", `# pnpm workspace
 lockfileVersion: '9.0'

@@ -36,7 +36,7 @@ name = "web"
 public_networking = true
 port = 3000
 instance_type = "micro"
-min_instances = 0
+min_instances = 1
 termination_grace_seconds = 30
 env_isolation = "strict"
 # Web uses explicit Auth and Money bindings, not workload grants.

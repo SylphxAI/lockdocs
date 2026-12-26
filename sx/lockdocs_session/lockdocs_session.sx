@@ -1,0 +1,119 @@
+// Pure Silex checkout idempotency-window (anti-double-charge) and Auth return-target
+// validation kernel for Lockdocs. Zero loops, zero pointers, zero heap, zero external deps.
+
+// 1. Canonical checkout-attempt lifetime in milliseconds (30 minutes).
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn ls_attempt_lifetime_ms() -> u64
+    ensures { result == 1800000 }
+{
+    1800000
+}
+
+// 2. Canonical retry-cookie max-age in seconds (1800s).
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn ls_retry_cookie_max_age_sec() -> u64
+    ensures { result == 1800 }
+{
+    1800
+}
+
+// 3. Validate 256-bit hex checkout intent string length is exactly 64.
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn ls_intent_hex_len_ok(len: u64) -> u64
+    ensures { result <= 1 && (len == 64 => result == 1) }
+{
+    if len == 64 { 1 } else { 0 }
+}
+
+// 4. Lowercase ASCII hexadecimal byte predicate ('0'-'9', 'a'-'f').
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn ls_hex_lower_byte_ok(b: u64) -> u64
+    ensures { result <= 1 }
+{
+    let digit: u64 = if b >= 48 && b <= 57 { 1 } else { 0 };
+    let hex_a: u64 = if b >= 97 && b <= 102 { 1 } else { 0 };
+    if digit == 1 || hex_a == 1 { 1 } else { 0 }
+}
+
+// 5. Overflow-free active-window check: 0 <= now_ms - minted_ms < 1800000.
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn ls_intent_active(now_ms: u64, minted_ms: u64) -> u64
+    ensures {
+        result <= 1
+            && (now_ms < minted_ms => result == 0)
+    }
+{
+    if now_ms >= minted_ms && now_ms - minted_ms < 1800000 { 1 } else { 0 }
+}
+
+// 6. Fail-closed retry-cookie admission (exact 1 match, 3 parts, matching scope, valid intent, active TTL).
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn ls_retry_cookie_ok(
+    match_count: u64,
+    part_count: u64,
+    scope_eq: u64,
+    intent_ok: u64,
+    now_ms: u64,
+    minted_ms: u64,
+) -> u64
+    ensures { result <= 1 }
+{
+    if match_count == 1 && part_count == 3 && scope_eq == 1 && intent_ok == 1
+        && now_ms >= minted_ms && now_ms - minted_ms < 1800000 {
+        1
+    } else {
+        0
+    }
+}
+
+// 7. Pricing return-target query parameter count bound: [1, 2].
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn ls_pricing_query_count_ok(param_count: u64) -> u64
+    ensures { result <= 1 && ((param_count >= 1 && param_count <= 2) => result == 1) }
+{
+    if param_count >= 1 && param_count <= 2 { 1 } else { 0 }
+}
+
+// 8. CLI authorize return-target length bound: [1, 300].
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn ls_cli_next_len_ok(len: u64) -> u64
+    ensures { result <= 1 && ((len >= 1 && len <= 300) => result == 1) }
+{
+    if len >= 1 && len <= 300 { 1 } else { 0 }
+}
+
+// 9. CLI loopback port range check: [1, 65535].
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn ls_cli_port_ok(port: u64) -> u64
+    ensures { result <= 1 && ((port >= 1 && port <= 65535) => result == 1) }
+{
+    if port >= 1 && port <= 65535 { 1 } else { 0 }
+}
+
+// 10. Reject duplicate/ambiguous query parameter occurrences (count == 1).
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn ls_single_candidate_ok(count: u64) -> u64
+    ensures { result <= 1 && (count == 1 => result == 1) }
+{
+    if count == 1 { 1 } else { 0 }
+}

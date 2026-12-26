@@ -1,13 +1,19 @@
 import { knownCheckoutSurface, pricingCheckoutSurface, proPrice } from "./analytics-events";
 import { isLocale, isPricingPath, defaultLocale, localizedPath, pageLocale, type Locale } from "./locales";
+import {
+  lsCliNextLenOk,
+  lsCliPortOk,
+  lsPricingQueryCountOk,
+  lsSingleCandidateOk,
+} from "./lockdocs-session.generated";
 
 export function signInLocale(search: string): Locale {
   const params = new URLSearchParams(search);
   const languages = params.getAll("lang");
   const lang = languages[0];
-  if (languages.length === 1 && isLocale(lang)) return lang;
+  if (lsSingleCandidateOk(languages.length) === 1 && isLocale(lang)) return lang;
   const targets = params.getAll("next");
-  return pageLocale(validateNext(targets.length === 1 ? targets[0] : null).split("?", 1)[0]);
+  return pageLocale(validateNext(lsSingleCandidateOk(targets.length) === 1 ? targets[0] : null).split("?", 1)[0]);
 }
 
 export function signInLanguageHref(href: string, search: string, locale: Locale) {
@@ -46,7 +52,7 @@ export function validateNext(value: string | null): string {
   if (value && queryIndex > 0 && isPricingPath(value.slice(0, queryIndex))) {
     const query = value.slice(queryIndex + 1);
     const params = new URLSearchParams(query);
-    if (!params.size || params.size > 2 || params.toString() !== query) return "/dashboard";
+    if (lsPricingQueryCountOk(params.size) !== 1 || params.toString() !== query) return "/dashboard";
     const seen = new Set<string>();
     for (const [key, param] of params) {
       if (seen.has(key) || !(key === "currency" ? Object.hasOwn(proPrice.unit_amounts, param)
@@ -56,14 +62,14 @@ export function validateNext(value: string | null): string {
     return value;
   }
   const prefix = "/cli/authorize?";
-  if (!value?.startsWith(prefix) || value.length > 300 || /[^a-zA-Z0-9_?&=/-]/.test(value)) return "/dashboard";
+  if (!value?.startsWith(prefix) || lsCliNextLenOk(value.length) !== 1 || /[^a-zA-Z0-9_?&=/-]/.test(value)) return "/dashboard";
   const query = value.slice(prefix.length);
   if (!/^[a-z]+=[A-Za-z0-9_-]+(?:&[a-z]+=[A-Za-z0-9_-]+){2}$/.test(query)) return "/dashboard";
   const params = new URLSearchParams(query);
   const port = params.get("port");
   const state = params.get("state");
   const challenge = params.get("challenge");
-  if (!port || !/^[1-9][0-9]{0,4}$/.test(port) || Number(port) > 65535 ||
+  if (!port || !/^[1-9][0-9]{0,4}$/.test(port) || lsCliPortOk(Number(port)) !== 1 ||
       !isCliCode(state) || !isCliCode(challenge)) return "/dashboard";
   return prefix + new URLSearchParams({ port, state, challenge });
 }
@@ -73,6 +79,6 @@ export function legacySignIn(request: Request) {
   const url = new URL(request.url);
   if (!aliases.has(url.pathname.replace(/\/$/, ""))) return;
   const candidates = ["next", "nextUrl", "returnUrl", "returnTo"].flatMap(key => url.searchParams.getAll(key));
-  const location = candidates.length ? signInHref(validateNext(candidates.length === 1 ? candidates[0] : null)) : "/sign-in";
+  const location = candidates.length ? signInHref(validateNext(lsSingleCandidateOk(candidates.length) === 1 ? candidates[0] : null)) : "/sign-in";
   return new Response(null, { status: 308, headers: { Location: location, "Cache-Control": "private, no-store" } });
 }

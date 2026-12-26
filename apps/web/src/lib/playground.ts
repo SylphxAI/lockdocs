@@ -43,21 +43,24 @@ export function resolveLockfile(format: Format, input: string) {
     const data = format === "bun.lock" ? jsonc(input, errors, { allowTrailingComma: true }) : JSON.parse(input);
     if (errors.length || !data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid lockfile");
     if (format === "bun.lock") {
-      for (const [key, entry] of Object.entries(record(data.packages))) {
-        if (key.split("/").length > (key.startsWith("@") ? 2 : 1) || !Array.isArray(entry) || typeof entry[0] !== "string") continue;
+      // Bun keys encode placement; the tuple identifies the actual package.
+      for (const entry of Object.values(record(data.packages))) {
+        if (!Array.isArray(entry) || typeof entry[0] !== "string") continue;
         const split = entry[0].lastIndexOf("@");
         if (split > 0) add(entry[0].slice(0, split), entry[0].slice(split + 1), "npm");
       }
-    } else if (data.packages) {
-      for (const [path, value] of Object.entries(record(data.packages))) {
-        const name = path.match(/^node_modules\/((?:@[^/]+\/)?[^/]+)$/)?.[1];
-        const row = record(value);
-        if (name && !row.link) add(row.name ?? name, row.version, "npm", typeof row.resolved === "string" && /^(?:git[+:]|ssh:)/.test(row.resolved));
-      }
     } else {
-      for (const [name, value] of Object.entries(record(data.dependencies))) {
-        const row = record(value);
-        if (!row.link) add(name, row.version, "npm", typeof row.resolved === "string" && /^(?:git[+:]|ssh:)/.test(row.resolved));
+      // npm v2+ indexes install paths (including workspaces); v1 nests dependency maps.
+      const indexed = Boolean(data.packages);
+      const pending = [record(data.packages ?? data.dependencies)];
+      while (pending.length) {
+        for (const [key, value] of Object.entries(pending.pop()!)) {
+          const name = indexed ? key.match(/(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/]+)$/)?.[1] : key;
+          const row = record(value);
+          if (!name || row.link) continue;
+          add(row.name ?? name, row.version, "npm", typeof row.resolved === "string" && /^(?:git[+:]|ssh:)/.test(row.resolved));
+          if (!indexed && row.dependencies) pending.push(record(row.dependencies));
+        }
       }
     }
   }

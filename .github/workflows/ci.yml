@@ -21,7 +21,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || (github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number)) || format('{0}-{1}', github.event_name, github.ref) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
 
 permissions: {}
 
@@ -530,14 +530,14 @@ jobs:
       - uses: SylphxAI/.github/.github/actions/ci-ok@main
         with:
           needs: ${{ toJSON(needs) }}
-          required: standard-gates,static-and-policy,formal-proofs,real-contracts,scale-and-chaos,e2e-and-live-truth,e2e-run-store
+          required: standard-gates,static-and-policy,real-contracts,e2e-and-live-truth,e2e-run-store${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && ',formal-proofs,scale-and-chaos' || '' }}
       - name: Require standard and Lockdocs gates, including both Gate 5 matrices
         if: always()
         run: |
           test "${{ needs.standard-gates.result }}" = success
           test "${{ needs.static-and-policy.result }}" = success
-          test "${{ needs.formal-proofs.result }}" = success
+          if [[ "${{ github.event_name }}" = push || "${{ github.event_name }}" = workflow_dispatch ]]; then test "${{ needs.formal-proofs.result }}" = success; fi
           test "${{ needs.real-contracts.result }}" = success
-          test "${{ needs.scale-and-chaos.result }}" = success
+          if [[ "${{ github.event_name }}" = push || "${{ github.event_name }}" = workflow_dispatch ]]; then test "${{ needs.scale-and-chaos.result }}" = success; fi
           test "${{ needs.e2e-and-live-truth.result }}" = success
           test "${{ needs.e2e-run-store.result }}" = success

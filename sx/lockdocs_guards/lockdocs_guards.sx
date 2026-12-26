@@ -1,0 +1,128 @@
+// Pure Silex target-origin (Knative ingress / X-Forwarded-*), CLI PKCE loopback port,
+// and AES-256-GCM grant envelope TTL/bounds invariant kernel for Lockdocs.
+// Zero loops, zero pointers, zero heap, zero external dependencies.
+
+// 1. Canonical CLI OAuth grant lifetime in milliseconds (90s).
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn lg_grant_ttl_ms() -> u64
+    ensures { result == 90000 }
+{
+    90000
+}
+
+// 2. Validate CLI loopback redirect port is in [1, 65535].
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn lg_consent_port_ok(port: u64) -> u64
+    ensures {
+        result <= 1
+            && ((port >= 1 && port <= 65535) => result == 1)
+            && ((port == 0 || port > 65535) => result == 0)
+    }
+{
+    if port >= 1 && port <= 65535 { 1 } else { 0 }
+}
+
+// 3. Validate base64url envelope token character length is in [1, 16000].
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn lg_code_len_ok(len: u64) -> u64
+    ensures { result <= 1 && ((len >= 1 && len <= 16000) => result == 1) }
+{
+    if len >= 1 && len <= 16000 { 1 } else { 0 }
+}
+
+// 4. Validate decoded AES-256-GCM envelope holds non-empty ciphertext beyond 12B nonce + 16B tag.
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn lg_envelope_len_ok(byte_len: u64) -> u64
+    ensures {
+        result <= 1
+            && (byte_len > 28 => result == 1)
+            && (byte_len <= 28 => result == 0)
+    }
+{
+    if byte_len > 28 { 1 } else { 0 }
+}
+
+// 5. Fail-closed grant expiration window: now_ms < exp_ms <= now_ms + 90000 (overflow-safe).
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn lg_grant_exp_ok(exp_ms: u64, now_ms: u64) -> u64
+    requires { now_ms <= 9007199254740991 }
+    ensures {
+        result <= 1
+            && ((exp_ms > now_ms && exp_ms <= now_ms + 90000) => result == 1)
+    }
+{
+    if exp_ms > now_ms && exp_ms <= now_ms + 90000 { 1 } else { 0 }
+}
+
+// 6. Validate decrypted grant payload length is in [1, 4000].
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn lg_grant_len_ok(len: u64) -> u64
+    ensures { result <= 1 && ((len >= 1 && len <= 4000) => result == 1) }
+{
+    if len >= 1 && len <= 4000 { 1 } else { 0 }
+}
+
+// 7. Validate configured public origin is canonical HTTPS.
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn lg_target_origin_ok(is_https: u64, origin_eq: u64) -> u64
+    ensures { result <= 1 }
+{
+    if is_https == 1 && origin_eq == 1 { 1 } else { 0 }
+}
+
+// 8. Validate request URL scheme is HTTP or HTTPS.
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn lg_scheme_http_or_https(is_http: u64, is_https: u64) -> u64
+    ensures { result <= 1 }
+{
+    if is_http == 1 || is_https == 1 { 1 } else { 0 }
+}
+
+// 9. Validate optional Host header matches request URL authority.
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn lg_host_header_ok(host_present: u64, host_eq_url: u64) -> u64
+    ensures { result <= 1 && (host_present == 0 => result == 1) }
+{
+    if host_present == 0 || host_eq_url == 1 { 1 } else { 0 }
+}
+
+// 10. Fail-closed target-origin verdict for direct and Knative-forwarded requests.
+#[export_c]
+#[total]
+#[stack_budget(64)]
+pub fn lg_public_origin_verdict(
+    has_fwd_pair: u64,
+    fwd_https_and_match: u64,
+    host_present: u64,
+    host_matches_target: u64,
+    is_knative: u64,
+    url_matches: u64,
+) -> u64
+    ensures { result <= 1 }
+{
+    if has_fwd_pair == 0 {
+        if url_matches == 1 { 1 } else { 0 }
+    } else if fwd_https_and_match == 1 && host_present == 1 && (host_matches_target == 1 || is_knative == 1) {
+        1
+    } else {
+        0
+    }
+}

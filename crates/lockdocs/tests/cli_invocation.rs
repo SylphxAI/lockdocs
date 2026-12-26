@@ -113,9 +113,10 @@ fn login_uses_production_by_default_and_accepts_https_override() {
             .unwrap()
             .unwrap()
             .expect("expected a browser approval URL");
-        let url = url::Url::parse(&line).unwrap();
-        assert_eq!(url.origin().ascii_serialization(), expected_origin);
-        assert_eq!(url.path(), "/cli/authorize");
+        let (base, _query) = line.split_once('?').expect("query string expected");
+        let (origin, rest) = base.split_once("/cli/authorize").expect("authorize path expected");
+        assert_eq!(origin, expected_origin);
+        assert!(rest.is_empty(), "unexpected trailing path: {rest:?}");
     }
 }
 

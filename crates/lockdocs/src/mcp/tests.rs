@@ -1,7 +1,6 @@
 use super::Lockdocs;
+use crate::codec::base64url_encode_nopad;
 use crate::pro;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use base64::Engine as _;
 use ed25519_dalek::{Signer, SigningKey};
 use lockdocs_core::query::{Options, Workspace};
 use mcp_kit::licence::LicencePolicy;
@@ -20,7 +19,7 @@ fn write(p: &Path, text: &str) {
 
 fn token(key: &SigningKey, payload: &str) -> String {
     let sig = key.sign(payload.as_bytes());
-    format!("{}.{}", URL_SAFE_NO_PAD.encode(payload), URL_SAFE_NO_PAD.encode(sig.to_bytes()))
+    format!("{}.{}", base64url_encode_nopad(payload.as_bytes()), base64url_encode_nopad(&sig.to_bytes()))
 }
 
 /// A project pinning tiny-schema 1.0.0 (installed) whose target 2.0.0 sits in the fetch cache.
@@ -95,7 +94,7 @@ fn upgrade_report_is_gated_and_free_paths_are_not() {
     let root = proj.to_str().unwrap();
 
     let key = SigningKey::from_bytes(&[7; 32]);
-    let public = URL_SAFE_NO_PAD.encode(key.verifying_key().to_bytes());
+    let public = base64url_encode_nopad(&key.verifying_key().to_bytes());
     let keys: &'static [&'static str] = Box::leak(vec![Box::leak(public.into_boxed_str()) as &'static str].into_boxed_slice());
     let policy = LicencePolicy {
         product: "lockdocs",

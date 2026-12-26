@@ -77,13 +77,12 @@ pub fn renewal_note(policy: &LicencePolicy, licence: &Licence) -> Option<String>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-    use base64::Engine as _;
+    use crate::codec::{base64url_decode_nopad, base64url_encode_nopad};
     use ed25519_dalek::{Signer, SigningKey};
 
     fn token(key: &SigningKey, payload: &str) -> String {
         let sig = key.sign(payload.as_bytes());
-        format!("{}.{}", URL_SAFE_NO_PAD.encode(payload), URL_SAFE_NO_PAD.encode(sig.to_bytes()))
+        format!("{}.{}", base64url_encode_nopad(payload.as_bytes()), base64url_encode_nopad(&sig.to_bytes()))
     }
 
     #[test]
@@ -117,12 +116,12 @@ mod tests {
         assert_eq!(POLICY.public_keys, PUBLIC_KEYS);
         assert!(POLICY.public_keys.contains(&"Pd65t04wyYv5wZRz5I9WZb8Imwn9erorqb-Xv-yuBXM"));
         for key in POLICY.public_keys {
-            assert_eq!(URL_SAFE_NO_PAD.decode(key).unwrap().len(), 32);
+            assert_eq!(base64url_decode_nopad(key).unwrap().len(), 32);
         }
         // Every sold Pro token is signed by this key. Changing or dropping it
         // breaks those tokens: a new key is added next to it, never in its place.
         assert!(POLICY.public_keys.contains(&"3WKM0pn_td25hztpKOVCSFZvE8zs06uXrMWU1p5O4so"));
-        assert_eq!(URL_SAFE_NO_PAD.decode(ISSUER_PUBLIC_KEY).unwrap().len(), 32);
+        assert_eq!(base64url_decode_nopad(ISSUER_PUBLIC_KEY).unwrap().len(), 32);
         for t in ["", "x.y", "e30.AAAA"] {
             assert!(POLICY.verify(t).is_err());
         }
@@ -138,8 +137,8 @@ mod tests {
         let old = SigningKey::from_bytes(&[21; 32]);
         let new = SigningKey::from_bytes(&[22; 32]);
         let public = [
-            URL_SAFE_NO_PAD.encode(old.verifying_key().to_bytes()),
-            URL_SAFE_NO_PAD.encode(new.verifying_key().to_bytes()),
+            base64url_encode_nopad(&old.verifying_key().to_bytes()),
+            base64url_encode_nopad(&new.verifying_key().to_bytes()),
         ];
         let keys = [public[0].as_str(), public[1].as_str()];
         let policy = LicencePolicy { public_keys: &keys, ..POLICY };
@@ -157,7 +156,7 @@ mod tests {
     fn token_from_a_listed_key_verifies_and_another_key_does_not() {
         let listed = SigningKey::from_bytes(&[7; 32]);
         let other = SigningKey::from_bytes(&[8; 32]);
-        let public: &'static str = Box::leak(URL_SAFE_NO_PAD.encode(listed.verifying_key().to_bytes()).into_boxed_str());
+        let public: &'static str = Box::leak(base64url_encode_nopad(&listed.verifying_key().to_bytes()).into_boxed_str());
         let keys: &'static [&'static str] = Box::leak(vec![public].into_boxed_slice());
         let policy = LicencePolicy { public_keys: keys, ..POLICY };
         let payload = r#"{"plan":"pro","issuedAt":1,"product":"lockdocs"}"#;

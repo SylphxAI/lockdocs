@@ -1,4 +1,5 @@
 mod cli;
+mod codec;
 mod login;
 mod mcp;
 mod preview;

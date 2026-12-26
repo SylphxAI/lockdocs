@@ -1,0 +1,210 @@
+// Pure Silex zero-knowledge vault envelope/chunk bounds, key-epoch
+// anti-downgrade, share-link TTL/revocation, and view-cap guard for LockDocs.
+
+// 1. Sealed envelope size check (header + ciphertext + auth tag <= max_envelope).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn ld_envelope_valid(hdr_len: u64, body_len: u64, tag_len: u64, max_envelope: u64) -> u64
+    requires { hdr_len <= 4096 && tag_len <= 64 && body_len <= 1073741824 }
+    ensures {
+        result <= 1
+            && (tag_len < 16 => result == 0)
+            && (hdr_len == 0 => result == 0)
+    }
+{
+    if hdr_len == 0 || tag_len < 16 {
+        return 0;
+    }
+    let total = hdr_len + body_len + tag_len;
+    if total <= max_envelope { 1 } else { 0 }
+}
+
+// 2. Chunk count: ceil(file_len / chunk_size), capped safely.
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn ld_chunk_count(file_len: u64, chunk_size: u64) -> u64
+    requires { file_len <= 1099511627776 && chunk_size >= 4096 && chunk_size <= 67108864 }
+    ensures { (file_len == 0 => result == 0) }
+{
+    if file_len == 0 {
+        0
+    } else {
+        ((file_len - 1) / chunk_size) + 1
+    }
+}
+
+// 3. Single chunk range validation within file_len.
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn ld_chunk_range_ok(offset: u64, len: u64, file_len: u64, max_chunk: u64) -> u64
+    ensures {
+        result <= 1
+            && (len == 0 => result == 0)
+            && (len > max_chunk => result == 0)
+            && (offset > file_len => result == 0)
+    }
+{
+    if len == 0 || len > max_chunk || offset > file_len {
+        return 0;
+    }
+    if len <= file_len - offset { 1 } else { 0 }
+}
+
+// 4. Key-epoch anti-downgrade gate (rejects any epoch < active_epoch or < min_epoch).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn ld_key_epoch_admit(active_epoch: u64, min_epoch: u64, incoming_epoch: u64) -> u64
+    ensures {
+        result <= 1
+            && (incoming_epoch < active_epoch => result == 0)
+            && (incoming_epoch < min_epoch => result == 0)
+            && ((incoming_epoch >= active_epoch && incoming_epoch >= min_epoch) => result == 1)
+    }
+{
+    if incoming_epoch >= active_epoch && incoming_epoch >= min_epoch {
+        1
+    } else {
+        0
+    }
+}
+
+// 5. Key rotation step: allows exact monotonic bump only (incoming == active + 1).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn ld_key_rotate_step_ok(active_epoch: u64, incoming_epoch: u64, max_epoch: u64) -> u64
+    requires { active_epoch < max_epoch }
+    ensures {
+        result <= 1
+            && (incoming_epoch != active_epoch + 1 => result == 0)
+    }
+{
+    if incoming_epoch == active_epoch + 1 && incoming_epoch <= max_epoch {
+        1
+    } else {
+        0
+    }
+}
+
+// 6. Share-link access admission (revoked, TTL expiry, view cap, key-epoch match).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn ld_share_access_ok(
+    revoked: u64,
+    now_ts: u64,
+    expires_ts: u64,
+    views_used: u64,
+    view_cap: u64,
+    link_epoch_ok: u64,
+) -> u64
+    ensures {
+        result <= 1
+            && (revoked != 0 => result == 0)
+            && (now_ts >= expires_ts => result == 0)
+            && (link_epoch_ok == 0 => result == 0)
+            && ((view_cap > 0 && views_used >= view_cap) => result == 0)
+    }
+{
+    if revoked != 0 || now_ts >= expires_ts || link_epoch_ok == 0 {
+        return 0;
+    }
+    if view_cap > 0 && views_used >= view_cap {
+        return 0;
+    }
+    1
+}
+
+// 7. View-cap remaining (returns 0 when exhausted; 0 cap means unlimited sentinel handled by caller).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn ld_views_remaining(view_cap: u64, views_used: u64) -> u64
+    ensures { result <= view_cap && (views_used >= view_cap => result == 0) }
+{
+    if views_used >= view_cap { 0 } else { view_cap - views_used }
+}
+
+// 8. Share-link TTL clamp (1 sec .. max_ttl_sec).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn ld_ttl_clamp(requested_sec: u64, min_ttl_sec: u64, max_ttl_sec: u64) -> u64
+    requires { min_ttl_sec <= max_ttl_sec }
+    ensures { result >= min_ttl_sec && result <= max_ttl_sec }
+{
+    if requested_sec < min_ttl_sec {
+        min_ttl_sec
+    } else if requested_sec > max_ttl_sec {
+        max_ttl_sec
+    } else {
+        requested_sec
+    }
+}
+
+// 9. Document revision monotonicity: 0=stale, 1=advance, 2=idempotent, 3=conflict.
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn ld_doc_rev_action(cur_rev: u64, inc_rev: u64, same_digest: u64) -> u64
+    ensures {
+        result <= 3
+            && (inc_rev < cur_rev => result == 0)
+            && (inc_rev > cur_rev => result == 1)
+    }
+{
+    if inc_rev < cur_rev {
+        0
+    } else if inc_rev > cur_rev {
+        1
+    } else if same_digest != 0 {
+        2
+    } else {
+        3
+    }
+}
+
+// 10. Storage quota admission (zero-knowledge encrypted byte accounting).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn ld_storage_admit(used_bytes: u64, add_bytes: u64, limit_bytes: u64) -> u64
+    ensures {
+        result <= 1
+            && (used_bytes > limit_bytes => result == 0)
+            && (add_bytes == 0 => result == 0)
+    }
+{
+    if add_bytes == 0 || used_bytes > limit_bytes {
+        return 0;
+    }
+    if add_bytes <= limit_bytes - used_bytes { 1 } else { 0 }
+}
+
+// 11. Zero-knowledge secret-key wipe verification (returns 1 iff accumulator == 0).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn ld_zeroized_ok(or_accum: u64) -> u64
+    ensures { result <= 1 && (or_accum != 0 => result == 0) && (or_accum == 0 => result == 1) }
+{
+    if or_accum == 0 { 1 } else { 0 }
+}
+
+// 12. Audit retention floor (blocks premature deletion before retention_until).
+#[export_c]
+#[total]
+#[stack_budget(96)]
+pub fn ld_purge_allowed(now_ts: u64, retention_until: u64, legal_hold: u64) -> u64
+    ensures {
+        result <= 1
+            && (legal_hold != 0 => result == 0)
+            && (now_ts < retention_until => result == 0)
+    }
+{
+    if legal_hold == 0 && now_ts >= retention_until { 1 } else { 0 }
+}

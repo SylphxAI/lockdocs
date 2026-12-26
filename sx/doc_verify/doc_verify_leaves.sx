@@ -1,0 +1,49 @@
+// Pure-Silex proved #[export_c] #[total] Lockdocs diff, redaction, and Merkle invariants.
+// Verified by `silexc-v12 build --emit staticlib --prove --tv` + SXCERT.
+
+#[export_c]
+#[total]
+pub fn sx_doc_span_valid(start: u32, end: u32, doc_len: u32) -> u32
+ensures { result <= 1 }
+{
+    if start < end && end <= doc_len { 1 } else { 0 }
+}
+
+#[export_c]
+#[total]
+pub fn sx_doc_span_covers(cur: u32, s: u32, e: u32) -> u32
+ensures { result <= 1 }
+{
+    if s <= cur && e > cur { 1 } else { 0 }
+}
+
+#[export_c]
+#[total]
+pub fn sx_doc_merkle_depth_ok(depth: u32) -> u32
+ensures { result <= 1 }
+{
+    if depth <= 32 { 1 } else { 0 }
+}
+
+#[export_c]
+#[total]
+pub fn sx_doc_lcs_bound(na: u32, nb: u32, d: u32) -> u32
+ensures { result <= na }
+{
+    if na > 1000000 || nb > 1000000 { 0 }
+    else if d > na + nb { 0 }
+    else {
+        let sum = na + nb;
+        let diff = sum - d;
+        let lcs = diff / 2;
+        if lcs > na { na } else { lcs }
+    }
+}
+
+#[export_c]
+#[total]
+pub fn sx_doc_edit_cap_ok(d: u32) -> u32
+ensures { result <= 1 }
+{
+    if d <= 64 { 1 } else { 0 }
+}

@@ -1,0 +1,227 @@
+// Pure-Silex Lockdocs verification kernel: zero-alloc Myers O((N+M)D) diff & LCS,
+// fail-closed PII redaction span verifier, and FIPS 180-4 SHA-256 Merkle/audit chain verifier.
+// Zero heap, zero GC, zero recursion, zero libc.
+// Uses &[u64]/&mut [u64] slices for clean 8-byte stride parity across x86-64, AArch64, and WASM32.
+
+fn rd(a: &[u64], i: u64) -> u64 { if i < a.len() { a[i] } else { 0 } }
+fn wr(a: &mut [u64], i: u64, v: u64) { if i < a.len() { a[i] = v; } }
+
+fn rotr32(x: u64, n: u64) -> u64 {
+    let v = x & 4294967295;
+    ((v >> n) | (v << (32 - n))) & 4294967295
+}
+
+// Myers O((N+M)D) shortest-edit-script distance over token/line-hash slices (max D=64).
+// `vbuf` requires >= 132 words (indexed by signed diagonal k in [-64..64] via off = k + 65).
+// Returns edit distance D (or na + nb + 1 if D > 64 or insufficient vbuf).
+pub fn sx_diff_edit_dist(a: &[u64], na: u64, b: &[u64], nb: u64, vbuf: &mut [u64]) -> u64 {
+    if na > a.len() || nb > b.len() || vbuf.len() < 132 { return na + nb + 1; }
+    if na == 0 { return nb; }
+    if nb == 0 { return na; }
+    let max_d: u64 = 64;
+    let off: u64 = 65;
+    let mut i: u64 = 0;
+    while i < 132 { wr(vbuf, i, 0); i = i + 1; }
+    let mut d: u64 = 0;
+    while d <= max_d {
+        // Loop signed k = -d, -d+2, ..., d using idx = 0..d.
+        let mut idx: u64 = 0;
+        while idx <= d {
+            // k = 2*idx - d; map directly onto vbuf index o = off + 2*idx - d.
+            let o = off + idx + idx - d;
+            let go_down = idx == 0 || (idx != d && rd(vbuf, o - 1) < rd(vbuf, o + 1));
+            let mut x = if go_down { rd(vbuf, o + 1) } else { rd(vbuf, o - 1) + 1 };
+            // y = x - k = x + d - 2*idx (always >= 0 on valid frontier).
+            let mut y = x + d - (idx + idx);
+            while x < na && y < nb && rd(a, x) == rd(b, y) {
+                x = x + 1;
+                y = y + 1;
+            }
+            wr(vbuf, o, x);
+            if x >= na && y >= nb { return d; }
+            idx = idx + 1;
+        }
+        d = d + 1;
+    }
+    na + nb + 1
+}
+
+pub fn sx_diff_lcs_len(a: &[u64], na: u64, b: &[u64], nb: u64, vbuf: &mut [u64]) -> u64 {
+    let d = sx_diff_edit_dist(a, na, b, nb, vbuf);
+    if d > na + nb { return 0; }
+    (na + nb - d) >> 1
+}
+
+// Fail-closed PII redaction span verifier (handles overlapping/split applied spans, zero alloc).
+// `req_spans` and `applied_spans`: pairs [start, end) (2 words per span).
+// Returns 1 iff all spans are valid (start < end <= doc_len) and every byte of every required
+// PII span is covered by the union of applied spans; 0 otherwise.
+pub fn sx_redact_verify(doc_len: u64, req: &[u64], n_req: u64, app: &[u64], n_app: u64) -> u64 {
+    if req.len() < (n_req << 1) || app.len() < (n_app << 1) { return 0; }
+    // Validate all applied span bounds first.
+    let mut j: u64 = 0;
+    while j < n_app {
+        let s = rd(app, j << 1);
+        let e = rd(app, (j << 1) + 1);
+        if s >= e || e > doc_len { return 0; }
+        j = j + 1;
+    }
+    let mut i: u64 = 0;
+    while i < n_req {
+        let rs = rd(req, i << 1);
+        let re = rd(req, (i << 1) + 1);
+        if rs >= re || re > doc_len { return 0; }
+        // Advance cursor `cur` across [rs, re) by merging covering applied spans iteratively.
+        let mut cur = rs;
+        let mut progressed = true;
+        while cur < re && progressed {
+            progressed = false;
+            let mut best = cur;
+            j = 0;
+            while j < n_app {
+                let s = rd(app, j << 1);
+                let e = rd(app, (j << 1) + 1);
+                if s <= cur && e > best { best = e; }
+                j = j + 1;
+            }
+            if best > cur { cur = best; progressed = true; }
+        }
+        if cur < re { return 0; } // unredacted gap detected!
+        i = i + 1;
+    }
+    1
+}
+
+// Pure-Silex helper: FIPS 180-4 SHA-256 of 16 BE u32 words at work[64..80] -> work[136..144].
+// `iv_k`: 8 IV words + 64 K words = 72 words. `work`: >= 144 words.
+fn sha256_pair_work(iv_k: &[u64], work: &mut [u64]) {
+    let mut i: u64 = 0;
+    while i < 8 { wr(work, 136 + i, rd(iv_k, i)); i = i + 1; }
+    let mut t: u64 = 0;
+    while t < 16 { wr(work, t, rd(work, 64 + t) & 4294967295); t = t + 1; }
+    let mut blk: u64 = 0;
+    while blk < 2 {
+        if blk == 1 {
+            wr(work, 0, 2147483648);
+            t = 1;
+            while t < 15 { wr(work, t, 0); t = t + 1; }
+            wr(work, 15, 512);
+        }
+        t = 16;
+        while t < 64 {
+            let w15 = rd(work, t - 15);
+            let w2 = rd(work, t - 2);
+            let s0 = rotr32(w15, 7) ^ rotr32(w15, 18) ^ (w15 >> 3);
+            let s1 = rotr32(w2, 17) ^ rotr32(w2, 19) ^ (w2 >> 10);
+            wr(work, t, (rd(work, t - 16) + s0 + rd(work, t - 7) + s1) & 4294967295);
+            t = t + 1;
+        }
+        let mut a = rd(work, 136); let mut b = rd(work, 137);
+        let mut c = rd(work, 138); let mut dd = rd(work, 139);
+        let mut e = rd(work, 140); let mut f = rd(work, 141);
+        let mut g = rd(work, 142); let mut h = rd(work, 143);
+        t = 0;
+        while t < 64 {
+            let S1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
+            let ch = (e & f) ^ ((4294967295 ^ e) & g);
+            let t1 = (h + S1 + ch + rd(iv_k, 8 + t) + rd(work, t)) & 4294967295;
+            let S0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = (S0 + maj) & 4294967295;
+            h = g; g = f; f = e; e = (dd + t1) & 4294967295;
+            dd = c; c = b; b = a; a = (t1 + t2) & 4294967295;
+            t = t + 1;
+        }
+        wr(work, 136, (rd(work, 136) + a) & 4294967295);
+        wr(work, 137, (rd(work, 137) + b) & 4294967295);
+        wr(work, 138, (rd(work, 138) + c) & 4294967295);
+        wr(work, 139, (rd(work, 139) + dd) & 4294967295);
+        wr(work, 140, (rd(work, 140) + e) & 4294967295);
+        wr(work, 141, (rd(work, 141) + f) & 4294967295);
+        wr(work, 142, (rd(work, 142) + g) & 4294967295);
+        wr(work, 143, (rd(work, 143) + h) & 4294967295);
+        blk = blk + 1;
+    }
+}
+
+pub fn sx_sha256_pair(left8: &[u64], right8: &[u64], iv_k: &[u64], out8: &mut [u64], work: &mut [u64]) -> u64 {
+    if left8.len() < 8 || right8.len() < 8 || iv_k.len() < 72 || out8.len() < 8 || work.len() < 144 { return 0; }
+    let mut i: u64 = 0;
+    while i < 8 {
+        wr(work, 64 + i, rd(left8, i) & 4294967295);
+        wr(work, 72 + i, rd(right8, i) & 4294967295);
+        i = i + 1;
+    }
+    sha256_pair_work(iv_k, work);
+    i = 0;
+    while i < 8 { wr(out8, i, rd(work, 136 + i)); i = i + 1; }
+    1
+}
+
+// Verify Merkle inclusion proof against expected 256-bit root (8 BE u32 words).
+pub fn sx_merkle_verify(leaf8: &[u64], sibs: &[u64], side_mask: u64, depth: u64,
+                        iv_k: &[u64], exp_root8: &[u64], work: &mut [u64]) -> u64 {
+    if depth > 32 || leaf8.len() < 8 || sibs.len() < (depth << 3) || exp_root8.len() < 8 || iv_k.len() < 72 || work.len() < 144 {
+        return 0;
+    }
+    let mut i: u64 = 0;
+    while i < 8 { wr(work, 120 + i, rd(leaf8, i)); i = i + 1; }
+    let mut d: u64 = 0;
+    while d < depth {
+        let sib_left = ((side_mask >> d) & 1) != 0;
+        let sb = d << 3;
+        i = 0;
+        while i < 8 {
+            if sib_left {
+                wr(work, 64 + i, rd(sibs, sb + i));
+                wr(work, 72 + i, rd(work, 120 + i));
+            } else {
+                wr(work, 64 + i, rd(work, 120 + i));
+                wr(work, 72 + i, rd(sibs, sb + i));
+            }
+            i = i + 1;
+        }
+        sha256_pair_work(iv_k, work);
+        i = 0;
+        while i < 8 { wr(work, 120 + i, rd(work, 136 + i)); i = i + 1; }
+        d = d + 1;
+    }
+    let mut eq: u64 = 1;
+    i = 0;
+    while i < 8 {
+        if rd(work, 120 + i) != (rd(exp_root8, i) & 4294967295) { eq = 0; }
+        i = i + 1;
+    }
+    eq
+}
+
+// Verify append-only tamper-evident audit hash chain: h_i = SHA256(h_{i-1} || payload_i).
+pub fn sx_audit_chain_verify(genesis8: &[u64], entries: &[u64], n_entries: u64,
+                             iv_k: &[u64], exp_head8: &[u64], work: &mut [u64]) -> u64 {
+    if genesis8.len() < 8 || entries.len() < (n_entries << 3) || iv_k.len() < 72 || exp_head8.len() < 8 || work.len() < 144 {
+        return 0;
+    }
+    let mut i: u64 = 0;
+    while i < 8 { wr(work, 120 + i, rd(genesis8, i) & 4294967295); i = i + 1; }
+    let mut e: u64 = 0;
+    while e < n_entries {
+        let eb = e << 3;
+        i = 0;
+        while i < 8 {
+            wr(work, 64 + i, rd(work, 120 + i));
+            wr(work, 72 + i, rd(entries, eb + i));
+            i = i + 1;
+        }
+        sha256_pair_work(iv_k, work);
+        i = 0;
+        while i < 8 { wr(work, 120 + i, rd(work, 136 + i)); i = i + 1; }
+        e = e + 1;
+    }
+    let mut eq: u64 = 1;
+    i = 0;
+    while i < 8 {
+        if rd(work, 120 + i) != (rd(exp_head8, i) & 4294967295) { eq = 0; }
+        i = i + 1;
+    }
+    eq
+}

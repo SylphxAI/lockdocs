@@ -97,10 +97,9 @@ fn verify_with_silexc(compiler: PathBuf, out: &std::path::Path) {
         .args(["emit-rust-shim", SRC_PATH, MODULE_NAME])
         .output()
         .expect("run silexc emit-rust-shim");
-    assert!(
-        shim.status.success() && shim.stdout == fs::read(SHIM_PATH).expect("read committed shim"),
-        "Silex ABI shim drift"
-    );
+    let expected_shim = fs::read_to_string(SHIM_PATH).expect("read committed shim").replace("\r\n", "\n");
+    let got_shim = String::from_utf8_lossy(&shim.stdout).replace("\r\n", "\n");
+    assert!(shim.status.success() && got_shim == expected_shim, "Silex ABI shim drift");
 }
 
 fn emit_safe_rust(source: &str) -> String {
@@ -138,7 +137,15 @@ fn main() {
     let mut lock = String::new();
     for path in [SRC_PATH, LIB_PATH, SHIM_PATH] {
         println!("cargo:rerun-if-changed={path}");
-        let bytes = fs::read(path).unwrap_or_else(|e| panic!("missing {path}: {e}"));
+        let raw = fs::read(path).unwrap_or_else(|e| panic!("missing {path}: {e}"));
+        let bytes = if path.ends_with(".a") {
+            raw
+        } else {
+            String::from_utf8(raw)
+                .unwrap_or_else(|e| panic!("non-UTF-8 {path}: {e}"))
+                .replace("\r\n", "\n")
+                .into_bytes()
+        };
         lock.push_str(&format!("{}  {path}\n", sha256_hex(&bytes)));
     }
     println!("cargo:rerun-if-changed={LOCK_PATH}");

@@ -1,0 +1,69 @@
+// Single-source proved Silex kernel for LockDocs preview-file, ads IDs, and liveops metadata.
+// Pure u64 leaf functions: zero loops, zero heap, zero imports, constant stack.
+
+#[total]
+#[stack_budget(64)]
+#[export_c]
+pub fn ldm_preview_size_ok(size: u64) -> u64
+    ensures { result <= 1 }
+{
+    if size <= 400000 { 1 } else { 0 }
+}
+
+#[total]
+#[stack_budget(64)]
+#[export_c]
+pub fn ldm_ads_id_ok(digits: u64, all_digits: u64) -> u64
+    ensures { result <= 1 }
+{
+    if all_digits == 1 && digits >= 6 && digits <= 15 { 1 } else { 0 }
+}
+
+#[total]
+#[stack_budget(64)]
+#[export_c]
+pub fn ldm_label_len_ok(len: u64, max_len: u64) -> u64
+    ensures { result <= 1 }
+{
+    if len >= 1 && len <= max_len { 1 } else { 0 }
+}
+
+#[total]
+#[stack_budget(64)]
+#[export_c]
+pub fn ldm_token_byte_ok(b: u64) -> u64
+    ensures { result <= 1 }
+{
+    if (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95 || b == 45 {
+        1
+    } else {
+        0
+    }
+}
+
+#[total]
+#[stack_budget(64)]
+#[export_c]
+pub fn ldm_lower_hex_byte_ok(b: u64) -> u64
+    ensures { result <= 1 }
+{
+    if (b >= 48 && b <= 57) || (b >= 97 && b <= 102) { 1 } else { 0 }
+}
+
+#[total]
+#[stack_budget(64)]
+#[export_c]
+pub fn ldm_upper_alpha_byte_ok(b: u64) -> u64
+    ensures { result <= 1 }
+{
+    if b >= 65 && b <= 90 { 1 } else { 0 }
+}
+
+#[total]
+#[stack_budget(64)]
+#[export_c]
+pub fn ldm_ads_consent_ok(ad_storage: u64, ad_user_data: u64) -> u64
+    ensures { result <= 1 }
+{
+    if ad_storage == 1 && ad_user_data == 1 { 1 } else { 0 }
+}

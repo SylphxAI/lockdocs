@@ -8,7 +8,7 @@ fn wr(a: &mut [u64], i: u64, v: u64) { if i < a.len() { a[i] = v; } }
 
 fn rotr32(x: u64, n: u64) -> u64 {
     let v = x & 4294967295;
-    ((v >> n) | (v << (32 - n))) & 4294967295
+    ((v >> (n & 31)) | (v << ((32 - n) & 31))) & 4294967295
 }
 
 // Myers O((N+M)D) shortest-edit-script distance over token/line-hash slices (max D=64).
@@ -168,7 +168,7 @@ pub fn sx_merkle_verify(leaf8: &[u64], sibs: &[u64], side_mask: u64, depth: u64,
     while i < 8 { wr(work, 120 + i, rd(leaf8, i)); i = i + 1; }
     let mut d: u64 = 0;
     while d < depth {
-        let sib_left = ((side_mask >> d) & 1) != 0;
+        let sib_left = ((side_mask >> (d & 31)) & 1) != 0;
         let sb = d << 3;
         i = 0;
         while i < 8 {

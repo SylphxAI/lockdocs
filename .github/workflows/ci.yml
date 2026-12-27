@@ -527,6 +527,14 @@ jobs:
       contents: read
       pull-requests: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: SylphxAI/.github/.github/actions/rust-freeze@main
+        with:
+          # Explicit initial baseline for events without a comparison commit.
+          baseline: e2ae7aced9cb4335c58e6566ba5efda69fa7565d
       - uses: SylphxAI/.github/.github/actions/ci-ok@main
         with:
           needs: ${{ toJSON(needs) }}

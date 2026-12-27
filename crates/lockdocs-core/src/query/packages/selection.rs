@@ -1,7 +1,7 @@
 //! List pinned dependencies and select packages for queries.
 
 use super::super::{Answer, Engine};
-use crate::locate::{self, Source};
+use crate::locate::Source;
 use crate::project::Spec;
 use crate::{fetch, Dep, Eco};
 use rayon::prelude::*;
@@ -21,7 +21,18 @@ impl Engine {
         };
         let rows: Vec<(&Dep, Option<Source>)> = shown
             .par_iter()
-            .map(|d| (*d, locate::locate(d, &p.root).or_else(|| fetch::cached_for(d, Some(&p.root)))))
+            .map(|d| {
+                (
+                    *d,
+                    self.local_source(d).or_else(|| {
+                        if self.workspace_for(d).is_some() {
+                            None
+                        } else {
+                            fetch::cached_for(d, Some(&p.root))
+                        }
+                    }),
+                )
+            })
             .collect();
         let mut text = format!(
             "Project: {}\nLockfiles: {}\n",
@@ -49,6 +60,7 @@ impl Engine {
         for (d, s) in &rows {
             let id = format!("{}@{}", d.name, d.version);
             let (status, src) = match s {
+                None if self.workspace_for(d).is_some() => ("unavailable", "check workspace installation and lockfile".into()),
                 Some(s) if s.version == d.version => ("docs ready", s.label.clone()),
                 Some(s) => ("version drift", format!("installed {} at {}", s.version, s.label)),
                 None => (
@@ -60,15 +72,21 @@ impl Engine {
                     },
                 ),
             };
+            let consumers = self.workspace_for(d).filter(|_| d.direct).map(|ws| ws.consumers(d));
+            let consumer = consumers.as_ref().map(|names| format!(" · {}", names.join(", "))).unwrap_or_default();
             text.push_str(&format!(
-                "  {:<6} {:<w$}  {}{}  {}\n",
+                "  {:<6} {:<w$}  {}{}  {}{consumer}\n",
                 d.eco.as_str(),
                 id,
                 if d.direct { "" } else { "(transitive) " },
                 status,
                 src
             ));
-            items.push(json!({"ecosystem": d.eco.as_str(), "name": d.name, "version": d.version, "direct": d.direct, "lockfile": d.from, "status": status, "source": src}));
+            let mut row = json!({"ecosystem": d.eco.as_str(), "name": d.name, "version": d.version, "direct": d.direct, "lockfile": d.from, "status": status, "source": src});
+            if let Some(names) = consumers {
+                row["consumers"] = json!(names);
+            }
+            items.push(row);
         }
         if rows.is_empty() {
             text.push_str("  (none)\n");
@@ -85,6 +103,22 @@ impl Engine {
         let spec = Spec::parse(spec_str);
         let found = self.project.find(&spec);
         if let Some(d) = found.iter().find(|d| spec.version_matches(&d.version)) {
+            if d.direct {
+                if let Some(ws) = self.workspace_for(d) {
+                    let matches: Vec<_> = found
+                        .iter()
+                        .filter(|p| p.direct && p.eco == Eco::Npm && spec.version_matches(&p.version))
+                        .collect();
+                    if matches.len() > 1 {
+                        let choices = matches
+                            .iter()
+                            .map(|p| format!("{} — {}", p.id(), ws.consumers(p).join(", ")))
+                            .collect::<Vec<_>>()
+                            .join("; ");
+                        return Err(format!("Ambiguous direct workspace dependency: {choices}. Specify an exact version."));
+                    }
+                }
+            }
             return Ok(vec![(*d).clone()]);
         }
         let eco = spec.eco.or_else(|| found.first().map(|d| d.eco));
@@ -172,13 +206,18 @@ impl Engine {
         }
         let m = self.mentioned(query);
         if !m.is_empty() {
+            for dep in &m {
+                if self.workspace_for(dep).is_some() {
+                    self.deps_for(&format!("npm:{}", dep.name))?;
+                }
+            }
             return Ok((m, false));
         }
         let mut seen = HashSet::new();
         let direct: Vec<Dep> = self
             .project
             .direct()
-            .filter(|d| seen.insert((d.eco, d.name.clone())))
+            .filter(|d| self.workspace_for(d).is_some() || seen.insert((d.eco, d.name.clone())))
             .take(MAX_PACKAGES)
             .cloned()
             .collect();

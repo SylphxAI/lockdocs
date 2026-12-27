@@ -6,7 +6,7 @@ use std::path::Path;
 
 mod cargo;
 mod go;
-mod js;
+pub(crate) mod js;
 mod python;
 
 #[cfg(test)]
@@ -32,7 +32,7 @@ pub const LOCKFILES: &[(&str, Eco)] = &[
     ("go.mod", Eco::Go),
 ];
 
-fn git_url(s: &str) -> bool {
+pub(crate) fn git_url(s: &str) -> bool {
     s.contains("git+")
         || s.contains("git://")
         || s.contains("git@")

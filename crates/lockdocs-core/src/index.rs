@@ -13,7 +13,7 @@ mod terms;
 
 pub use build::build;
 pub use cache::load_or_build;
-pub(crate) use cache::source_stamp;
+pub(crate) use cache::{load_scoped, source_stamp};
 pub use terms::{embed_text, entry_tf, head_tf, summary};
 
 /// Bump when extraction or the on-disk format changes.

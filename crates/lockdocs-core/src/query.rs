@@ -64,6 +64,7 @@ pub struct Answer {
 
 pub struct Engine {
     pub project: Project,
+    npm: Option<crate::project::npm::Workspace>,
     opts: Options,
     indexes: Mutex<HashMap<String, Arc<PackageIndex>>>,
     upstream_notes: Mutex<HashMap<String, String>>,
@@ -73,8 +74,10 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(root: &Path, opts: Options) -> Engine {
+        let (project, npm) = Project::load_with(root);
         Engine {
-            project: Project::load(root),
+            project,
+            npm,
             opts,
             indexes: Mutex::new(HashMap::new()),
             upstream_notes: Mutex::new(HashMap::new()),

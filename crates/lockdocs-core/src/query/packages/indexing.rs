@@ -13,13 +13,16 @@ impl Engine {
     pub(in crate::query) fn index(&self, dep: &Dep) -> Resolved {
         match self.source(dep) {
             Ok((src, mut note)) => {
+                // Workspace evidence must come from the selected install, not
+                // ambient @types declarations from another ancestor.
+                let types_root = self.workspace_for(dep).is_none().then_some(self.project.root.as_path());
                 let key = format!(
                     "{}:{}@{}:{}:{}",
                     dep.eco,
                     dep.name,
                     src.version,
                     src.dir.display(),
-                    index::source_stamp(dep, &src, &self.project.root)
+                    index::source_stamp(dep, &src, types_root)
                 );
                 if let Some(i) = self.indexes.lock().unwrap().get(&key) {
                     // A separate CLI fetch can replace a stale cache while MCP is running.
@@ -48,7 +51,7 @@ impl Engine {
                 } else {
                     self.upstream_notes.lock().unwrap().remove(&dep.id());
                 }
-                let idx = Arc::new(index::load_or_build(dep, &src, &self.project.root, up.as_ref()));
+                let idx = Arc::new(index::load_scoped(dep, &src, types_root, up.as_ref()));
                 self.indexes.lock().unwrap().insert(key, idx.clone());
                 Resolved::Ready(idx, dep.clone(), note)
             }

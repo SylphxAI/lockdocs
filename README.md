@@ -144,6 +144,8 @@ command = "npx"
 args = ["-y", "@sylphx/lockdocs", "mcp"]
 ```
 
+With npm v3 lockfiles, run from the workspace root to look up a direct dependency by name. Lockdocs checks the consuming manifest and the nearest installed copy against the lock. If members pin different versions, choose one with `package@version` or run from the member directory.
+
 The server answers for the client's workspace root (or its working directory, or `LOCKDOCS_ROOT`). Every tool also takes `root`.
 </details>
 

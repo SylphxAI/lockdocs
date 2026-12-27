@@ -229,3 +229,58 @@ fn pinned_upstream_cache_is_reused_online_and_offline_with_provenance() {
     let _ = std::fs::remove_dir_all(&root);
     let _ = std::fs::remove_dir_all(&cache);
 }
+
+#[test]
+fn workspace_queries_follow_the_importer_or_fail_closed() {
+    use serde_json::json;
+    use std::fs::{create_dir_all, write};
+    let _ = engine();
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    let mut packages = json!({"": {"name":"root", "workspaces":["apps/*"]}});
+    let install = |key: &str, data: &serde_json::Value| {
+        let dir = root.join(key);
+        create_dir_all(&dir).unwrap();
+        write(dir.join("package.json"), data.to_string()).unwrap();
+    };
+    install("", &packages[""]);
+    for (path, version) in [("node_modules/lib", "1.0.0"), ("apps/a/node_modules/lib", "2.0.0")] {
+        packages[path] = json!({"name":"lib","version":version,"types":"index.d.ts"});
+        install(path, &packages[path]);
+        write(root.join(path).join("index.d.ts"), format!("export declare const release: '{version}';\n")).unwrap();
+        write(root.join(path).join("README.md"), format!("# Release\n\nCurrent release is {version}.\n")).unwrap();
+    }
+    let load = |path: &str| {
+        Engine::new(
+            &root.join(path),
+            Options {
+                fetch: false,
+                upstream: false,
+                private: false,
+            },
+        )
+    };
+    for (app, pin) in [("apps/a", "2.0.0"), ("apps/b", "1.0.0")] {
+        packages[app] = json!({"name":app.rsplit('/').next().unwrap(),"dependencies":{"lib":pin}});
+        install(app, &packages[app]);
+        write(root.join("package-lock.json"), json!({"lockfileVersion":3,"packages":packages}).to_string()).unwrap();
+        let api = load(app).api("release", Some("lib"), 1200).unwrap().text;
+        assert!(api.contains(app) && api.contains(pin) && api.contains("index.d.ts:1"), "{api}");
+        let docs = load("").docs(Some("lib"), "current release", 1200);
+        if pin == "2.0.0" {
+            let text = docs.unwrap().text;
+            assert!(
+                text.contains("a (apps/a)") && text.contains("Current release is 2.0.0") && text.contains("README.md:"),
+                "{text}"
+            );
+        } else {
+            let err = docs.err().unwrap();
+            assert!(err.contains("lib@2.0.0 — a (apps/a)") && err.contains("lib@1.0.0 — b (apps/b)"), "{err}");
+        }
+    }
+    let engine = load("");
+    let lookup = || engine.api("release", Some("lib@2.0.0"), 1200);
+    assert!(lookup().is_ok());
+    install("apps/a/node_modules/lib", &packages["node_modules/lib"]);
+    assert!(lookup().is_err());
+}

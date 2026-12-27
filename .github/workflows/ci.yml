@@ -531,7 +531,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: SylphxAI/.github/.github/actions/rust-freeze@eaf964397d6780314c320c5b97df12cf1d219f56 # main
+      - uses: SylphxAI/.github/.github/actions/rust-freeze@main
         with:
           # Explicit initial baseline for events without a comparison commit.
           baseline: e2ae7aced9cb4335c58e6566ba5efda69fa7565d

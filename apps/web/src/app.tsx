@@ -15,6 +15,7 @@ import { CookieSettings, CookieSettingsButton } from "@/components/cookie-settin
 
 import { useSiteLanguage } from "@/lib/site-language";
 import { languages, locales, type Locale, localizedPath, pagePath } from "@/lib/locales";
+import { upgradeExample, upgradePreviewPath } from "@/lib/upgrade-examples";
 import { pricingPath, signInLanguageHref, validateNext } from "@/lib/auth-entry";
 
 const github = 'https://github.com/SylphxAI/lockdocs';
@@ -33,7 +34,10 @@ function Layout(props: ParentProps) {
     if (current === "/sign-in") return signInLanguageHref(carryCampaign(current), location.search, target);
     const path = localizedPath(current, target);
     if (path === current) return carryCampaign(localizedPath("/", target));
-    return carryCampaign(localizedPath(path, "en") === "/pricing"
+    const base = localizedPath(path, "en");
+    const example = base === "/playground" && upgradeExample(location.search);
+    if (example) return carryCampaign(upgradePreviewPath(path, example));
+    return carryCampaign(base === "/pricing"
       ? pricingPath(typeof query.currency === "string" ? query.currency : "USD", query.entry_surface, target)
       : path);
   };

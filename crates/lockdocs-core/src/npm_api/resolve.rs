@@ -41,18 +41,13 @@ impl PublicApi {
     /// Root searches also cover additive public helpers with disjoint names.
     /// Shared dependencies and legacy search widening never establish edition
     /// compatibility.
-    pub(crate) fn compatible_imports(&self, selected: &str, package: &str) -> BTreeSet<&str> {
-        let mut targets: BTreeMap<&str, Option<BTreeSet<ProseSurface<'_>>>> = BTreeMap::new();
+    pub(crate) fn compatible_imports<'a>(&'a self, selected: &str, package: &str) -> BTreeSet<&'a str> {
+        let mut roots = BTreeMap::<&str, Vec<&str>>::new();
         for root in &self.roots {
-            let files = targets.entry(&root.import).or_insert_with(|| Some(BTreeSet::new()));
-            match (files.as_mut(), self.prose_surface(&root.file)) {
-                (Some(files), Some(file)) => {
-                    files.insert(file);
-                }
-                _ => *files = None,
-            }
+            roots.entry(&root.import).or_default().push(&root.file);
         }
-        let Some(Some(selected_files)) = targets.get(selected) else {
+        let surfaces = |files: &[&'a str]| files.iter().map(|file| self.prose_surface(file)).collect::<Option<BTreeSet<_>>>();
+        let Some(selected_files) = roots.get(selected).and_then(|files| surfaces(files)) else {
             return BTreeSet::new();
         };
         // A root package search also covers additive public helpers. Their
@@ -60,17 +55,17 @@ impl PublicApi {
         // intersection never establishes compatibility between API editions.
         let public_names = |import: &str| -> Option<BTreeSet<String>> {
             let mut names = BTreeSet::new();
-            for root in self.roots.iter().filter(|r| r.import == import) {
-                names.extend(self.export_names(&root.file, &mut BTreeSet::new())?);
+            for file in roots.get(import)? {
+                names.extend(self.export_names(file, &mut BTreeSet::new())?);
             }
             (!names.is_empty()).then_some(names)
         };
         let selected_names = (selected == package).then(|| public_names(selected)).flatten();
-        targets
+        roots
             .iter()
             .filter_map(|(&import, files)| {
                 (import == selected
-                    || selected_files.len() == 1 && files.as_ref() == Some(selected_files)
+                    || selected_files.len() == 1 && surfaces(files).as_ref() == Some(&selected_files)
                     || selected_names
                         .as_ref()
                         .is_some_and(|names| public_names(import).is_some_and(|other| names.is_disjoint(&other))))

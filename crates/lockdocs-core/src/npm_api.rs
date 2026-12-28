@@ -58,7 +58,9 @@ impl PublicApi {
                 .unwrap_or("./index.d.ts");
             paths.insert(".".into(), Value::String(format!("./{}", target.trim_start_matches("./"))));
         }
-        let routes: Vec<String> = paths.keys().cloned().collect();
+        // Exact routes outrank every pattern, even when their target is null.
+        let (patterns, exact): (Vec<_>, Vec<_>) = paths.keys().cloned().partition(|r| r.contains('*'));
+        let patterns: Vec<_> = patterns.iter().filter_map(|r| r.split_once('*')).collect();
         let mut roots = Vec::new();
         for (path, value) in paths {
             if path == "./package.json" {
@@ -71,23 +73,11 @@ impl PublicApi {
                     for file in &files {
                         if let Some(mid) = file.strip_prefix(tp.trim_start_matches("./")).and_then(|s| s.strip_suffix(ts)) {
                             let public = format!("{pre}{mid}{post}");
-                            let best = routes
-                                .iter()
-                                .filter(|r| {
-                                    if let Some((a, b)) = r.split_once('*') {
-                                        public.starts_with(a) && public.ends_with(b)
-                                    } else {
-                                        **r == public
-                                    }
-                                })
-                                .max_by_key(|r| {
-                                    if let Some((a, b)) = r.split_once('*') {
-                                        (0, a.len(), b.len())
-                                    } else {
-                                        (1, r.len(), 0)
-                                    }
-                                });
-                            if best != Some(&path) {
+                            if exact.binary_search(&public).is_ok()
+                                || patterns
+                                    .iter()
+                                    .any(|&(a, b)| (a.len(), b.len()) > (pre.len(), post.len()) && public.starts_with(a) && public.ends_with(b))
+                            {
                                 continue;
                             }
                             roots.push(Root {

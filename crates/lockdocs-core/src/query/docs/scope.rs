@@ -89,7 +89,7 @@ fn mentions_import(query: &str, import: &str) -> bool {
 /// Resolve explicit calls through the selected public entrypoint, rather than
 /// treating every same-named member in its transitive type graph as the API.
 fn public_call_entries(idx: &PackageIndex, import: &str, query: &str) -> Vec<usize> {
-    let Some(api) = &idx.npm_api else {
+    let Some(api) = idx.npm_api.as_ref().filter(|_| query.contains('(')) else {
         return Vec::new();
     };
     let names: HashSet<&str> = api

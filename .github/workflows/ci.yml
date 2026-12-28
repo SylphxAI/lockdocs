@@ -482,14 +482,25 @@ jobs:
         if: matrix.lane == 'demo' && needs.static-and-policy.outputs.demo == 'true'
         with:
           python-version: '3.12'
-      - run: cargo build --release --locked -p lockdocs
+      - name: Build release CLI alongside demo project installation
         if: matrix.lane == 'demo' && needs.static-and-policy.outputs.demo == 'true'
-      - name: Install the demo projects
-        if: matrix.lane == 'demo' && needs.static-and-policy.outputs.demo == 'true'
+        shell: bash
         run: |
           set -euo pipefail
-          for p in next14 next15; do (cd bench/projects/$p && npm install --ignore-scripts --no-audit --no-fund --silent); done
-          for p in pydantic1 pydantic2; do python3 -m venv bench/projects/$p/.venv && bench/projects/$p/.venv/bin/pip install -q -r bench/projects/$p/requirements.txt; done
+          cargo build --release --locked -p lockdocs & build=$!
+          (
+            for p in next14 next15; do
+              (cd bench/projects/$p && npm install --ignore-scripts --no-audit --no-fund --silent)
+            done
+            for p in pydantic1 pydantic2; do
+              python3 -m venv bench/projects/$p/.venv
+              bench/projects/$p/.venv/bin/pip install -q -r bench/projects/$p/requirements.txt
+            done
+          ) & install=$!
+          failed=0
+          wait "$build" || failed=1
+          wait "$install" || failed=1
+          if (( failed )); then exit 1; fi
           echo "$PWD/target/release" >> "$GITHUB_PATH"
           # Warm the per-version caches so the recording shows query time, not indexing.
           for p in next14 next15 pydantic1 pydantic2; do target/release/lockdocs index -C bench/projects/$p >/dev/null; done

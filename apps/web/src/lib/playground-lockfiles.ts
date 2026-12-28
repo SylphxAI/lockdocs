@@ -1,6 +1,6 @@
 import { isMap, isScalar, parseDocument } from "yaml";
 
-type AddPin = (name: unknown, version: unknown, ecosystem: "npm" | "Go", git?: boolean) => void;
+type AddPin = (name: unknown, version: unknown, ecosystem: "npm" | "Go", git?: boolean, installName?: string) => void;
 
 const peerless = (version: string) => version.split("(", 1)[0].trim();
 
@@ -52,24 +52,24 @@ export function readYarn(input: string, add: AddPin) {
   const isGit = (ref: string) => /git\+|git:\/\/|git@|github:|\.git(?:[#?]|$)/.test(ref);
   const unquote = (value: string) => value.trim().replace(/^"|"$/g, "");
   const isLocal = /^(?:workspace|file|link|portal):/;
-  const seen = new Set<string>();
-  let names = new Set<string>();
+  const names = new Map<string, string>();
+  const classic = /^# yarn lockfile v1\s*$/m.test(input);
+  let resolvedName: string | undefined;
   let version = "";
   let git = false;
   function flush() {
     if (!version) return;
-    for (const name of names) {
-      const key = name + "@" + version;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      add(name, version, "npm", git);
+    for (const [installName, requestedName] of names) {
+      // Berry records the resolved locator; Classic only has the npm: descriptor.
+      add(resolvedName ?? requestedName, version, "npm", git, installName);
     }
   }
   for (const line of input.split(/\r?\n/)) {
     if (!line.trim() || line.trimStart().startsWith("#")) continue;
     if (!/^\s/.test(line)) {
       flush();
-      names = new Set();
+      names.clear();
+      resolvedName = undefined;
       version = "";
       git = false;
       const header = line.trimEnd();
@@ -78,7 +78,10 @@ export function readYarn(input: string, add: AddPin) {
       for (const selector of descriptors.split(", ")) {
         const pin = splitSelector(unquote(selector));
         if (pin && !isLocal.test(pin[1])) {
-          names.add(pin[0]);
+          const npm = pin[1].startsWith("npm:") ? pin[1].slice(4) : undefined;
+          // Bare npm:react is a Classic alias; Berry uses npm: for ranges too.
+          const target = npm && (splitSelector(npm)?.[0] ?? (classic ? npm : undefined));
+          names.set(pin[0], target ?? pin[0]);
           git ||= isGit(pin[1]);
         }
       }
@@ -88,7 +91,9 @@ export function readYarn(input: string, add: AddPin) {
       const ref = unquote(field[2]);
       if (field[1] === "version") version ||= ref;
       else {
-        const locator = field[1] === "resolution" ? splitSelector(ref)?.[1] ?? ref : ref;
+        const resolution = field[1] === "resolution" ? splitSelector(ref) : undefined;
+        if (resolution?.[1].startsWith("npm:")) resolvedName = resolution[0];
+        const locator = resolution?.[1] ?? ref;
         if (isLocal.test(locator)) names.clear();
         else git ||= isGit(locator);
       }

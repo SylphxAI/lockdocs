@@ -138,7 +138,7 @@ export function Studio() {
         <Show when={query().trim() && !visibleRows().length}>
           <p class="notice">{text("No matching packages", "找不到符合的套件")}</p>
         </Show>
-        <ul ref={packageList} class="package-list"><For each={visibleRows().slice(0, count())}>{row => <li><button type="button" aria-pressed={isInspected(row)} onClick={() => setSelected(row)}><strong>{row.name}</strong><span>{row.version}</span><small>{row.ecosystem}</small></button></li>}</For></ul>
+        <ul ref={packageList} class="package-list"><For each={visibleRows().slice(0, count())}>{row => <li><button type="button" aria-pressed={isInspected(row)} onClick={() => setSelected(row)}><strong>{row.installName && row.installName + " → "}{row.name}</strong><span>{row.version}</span><small>{row.ecosystem}</small></button></li>}</For></ul>
         {visibleRows().length > count() && <button class="button secondary small" type="button" onClick={() => setCount(count() + pageSize)}>{text("Show more packages", "顯示更多套件")}</button>}
         <Show when={inspected()} keyed>{item => {
           const command = offlinePackageCommand(item);
@@ -146,7 +146,7 @@ export function Studio() {
           const citation = sampleCitation(item);
           return <div class="inspect">
           <div class="plan-label">{excerpt || citation ? text("Bundled citation preview", "內建引用範例") : text("No bundled citation", "沒有內建引用")}</div><h3><PackageText text={item.name + "@" + item.version}/></h3>
-          <p class="quiet">{text("Pinned in ", "版本鎖定於 ")}<code>{formatUsed()}</code>{item.source === "git" && text(" · Git source", " · 來源為 Git")}{text(".", "。")}</p>
+          <p class="quiet">{text("Pinned in ", "版本鎖定於 ")}<code>{formatUsed()}</code>{item.installName && <>{text(" · Installed as ", " · 安裝名稱 ")}<code>{item.installName}</code></>}{item.source === "git" && text(" · Git source", " · 來源為 Git")}{text(".", "。")}</p>
           <Show when={excerpt} fallback={<>{citation ? <p class="citation"><PackageText text={citation ?? ""}/></p> : <p class="quiet">{regional() ? t().Lookup : text("No bundled citation for this version. Run the CLI in your project to search the installed files.", "此版本沒有內建的引用範例。請在專案中執行 CLI，搜尋已安裝的檔案。")}</p>}</>}>
             {excerpt => <><pre class="sample-source"><code>{excerpt().code}</code></pre><a class="doc-source" href={excerpt().url}>{excerpt().cite} <ArrowUpRight size={14}/></a></>}
           </Show>

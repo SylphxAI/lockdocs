@@ -5,21 +5,24 @@ import type { Format } from "./lockfile-formats";
 import { previewLimit } from "./playground-file";
 import { upgrades } from "./upgrade-examples";
 import { readGoMod, readPnpm, readYarn } from "./playground-lockfiles";
-export type Dependency = { name: string; version: string; ecosystem: "npm" | "crate" | "PyPI" | "Go"; source: "release" | "git" };
+export type Dependency = { name: string; installName?: string; version: string; ecosystem: "npm" | "crate" | "PyPI" | "Go"; source: "release" | "git" };
+const packageName = /^(?:@[A-Za-z0-9_.-]+\/)?[A-Za-z0-9_.-]{1,214}$/;
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 
 export function resolveLockfile(format: Format, input: string) {
   if (input.length > previewLimit) throw new Error("This preview accepts up to 400,000 characters. Run the CLI for larger lockfiles.");
   const rows = new Map<string, Dependency>();
-  const add = (name: unknown, version: unknown, ecosystem: Dependency["ecosystem"], git = false) => {
+  const add = (name: unknown, version: unknown, ecosystem: Dependency["ecosystem"], git = false, installName?: string) => {
     if (typeof name !== "string" || typeof version !== "string" || version.length > 120) return;
     if (ecosystem === "Go") {
       if (name.length > 400 || !/^[A-Za-z0-9_~-][A-Za-z0-9_.~-]*(?:\/[A-Za-z0-9_~-][A-Za-z0-9_.~-]*)*$/.test(name) ||
         !/^v\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(version)) return;
-    } else if (!/^(?:@[A-Za-z0-9_.-]+\/)?[A-Za-z0-9_.-]{1,214}$/.test(name) ||
+    } else if (!packageName.test(name) ||
+      (installName !== undefined && !packageName.test(installName)) ||
       !/^[0-9][A-Za-z0-9_.+!-]{0,119}$/.test(version)) return;
     if (ecosystem === "PyPI") name = name.toLowerCase().replace(/[-_.]+/g, "-");
-    const row = { name: name as string, version, ecosystem, source: git ? "git" as const : "release" as const };
+    const row: Dependency = { name: name as string, version, ecosystem, source: git ? "git" : "release" };
+    if (installName && installName !== name) row.installName = installName;
     rows.set(JSON.stringify(row), row);
   };
   if (format === "pnpm-lock.yaml") readPnpm(input, add);

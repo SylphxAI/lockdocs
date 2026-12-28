@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { detectLockfileFormat, formats, type Format } from "./lockfile-formats";
-import { resolveLockfile } from "./playground";
+import { resolveLockfile, sampleExcerpt } from "./playground";
 import { samples, upgradeSample } from "./playground-samples";
 import { upgradeExample } from "./upgrade-examples";
 import { readPreviewFile } from "./playground-file";
-import { filterPackages, matchingUpgrade, offlinePackageCommand } from "./playground-results";
+import { filterPackages, matchingUpgrade, offlinePackageCommand, pinFingerprint } from "./playground-results";
 
 function pins(format: Format, input: string) {
   return resolveLockfile(format, input).map(({ name, version, ecosystem, source }) =>
@@ -96,6 +96,26 @@ test("Yarn Berry skips metadata, source-only workspace entries, and broken stanz
     version: 9.9.9
 `), [["@scope/ui@2.2.0", "npm", "release"]]);
   assert.deepEqual(pins("yarn.lock", "not a stanza\n  version: 1.2.3"), []);
+});
+
+test("Yarn aliases cite the resolved release but look up the local install name", () => {
+  assert.deepEqual(pins("yarn.lock", '# yarn lockfile v1\n"ui@npm:react":\n  version "19.3.1"'), [["react@19.3.1", "npm", "release"]]);
+  const [dom] = resolveLockfile("yarn.lock", `"react@npm:react-dom@18.3.1":
+  version "18.3.1"`);
+  assert.equal(dom.name, "react-dom");
+  assert.equal(sampleExcerpt(dom), null);
+  const rows = resolveLockfile("yarn.lock", `"legacy@npm:react@^18, react@npm:^18":
+  version: 18.3.1
+  resolution: "react@npm:18.3.1"
+"@scope/ui@npm:@types/react@18.3.1":
+  version "18.3.1"`);
+  assert.equal(rows.length, 3);
+  const [alias] = filterPackages(rows, "legacy");
+  assert.equal(filterPackages(rows, "react").length, 3);
+  assert.match(sampleExcerpt(alias)?.cite ?? "", /^react@18\.3\.1 /);
+  assert.equal(offlinePackageCommand(alias), "npx -y @sylphx/lockdocs npm:legacy@18.3.1 --offline");
+  assert.ok(pinFingerprint(rows).includes("npm:@types/react@18.3.1 (release) as @scope/ui"));
+  assert.deepEqual(resolveLockfile("yarn.lock", '"bad name@npm:react@18":\n  version "18.3.1"'), []);
 });
 
 test("Go reads single and block requirements, comments, indirect pins and same-module overrides", () => {

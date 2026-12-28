@@ -14,10 +14,10 @@ const googleCollection = [
 ];
 
 // Exact Solid hydration bootstrap, not a hash of arbitrary rendered HTML.
-const hydration = "'sha256-VmEf2BGdqVUwcvyhTyarJo/bY7DNqS2+T2sz4IO/kbw='";
+export const hydrationHash = "sha256-VmEf2BGdqVUwcvyhTyarJo/bY7DNqS2+T2sz4IO/kbw=";
 
 export function documentPolicy(nonce: string | undefined, development: boolean) {
-  const script = nonce ? "'nonce-" + nonce + "'" : hydration;
+  const script = nonce ? "'nonce-" + nonce + "'" : `'${hydrationHash}'`;
   const authOrigins = [...new Set([process.env.SYLPHX_AUTH_URL, process.env.LOCKDOCS_TENANT_AUTH_ORIGIN]
     .map(httpsOrigin).filter(Boolean))];
   const connectSources = new Set([

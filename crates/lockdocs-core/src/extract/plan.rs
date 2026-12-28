@@ -75,7 +75,7 @@ fn walk(dir: &Path, rel: &Path, depth: usize, out: &mut Vec<PathBuf>, public_npm
                 continue;
             }
             walk(&e.path(), &r, depth + 1, out, public_npm);
-        } else if ft.is_file() || ft.is_symlink() {
+        } else if ft.is_file() || (!public_npm && ft.is_symlink()) {
             out.push(r);
         }
         if out.len() >= MAX_FILES {

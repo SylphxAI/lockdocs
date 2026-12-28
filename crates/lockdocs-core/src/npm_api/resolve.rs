@@ -8,6 +8,12 @@ type ProseSurface<'a> = (&'a str, BTreeSet<&'a str>);
 
 impl PublicApi {
     pub fn resolve(&self, root: &Root, symbol: &str, entries: &[Entry]) -> Resolution {
+        let mut out = self.follow(root, symbol, entries);
+        out.unresolved |= !out.external.is_empty();
+        out
+    }
+
+    pub(crate) fn follow(&self, root: &Root, symbol: &str, entries: &[Entry]) -> Resolution {
         let mut out = Resolution::default();
         self.exported(&root.file, symbol, entries, &mut BTreeSet::new(), &mut out);
         out
@@ -149,7 +155,7 @@ impl PublicApi {
         }
         let mut found = Resolution::default();
         self.exported(&entry.file, &entry.path, &self.entries, &mut BTreeSet::new(), &mut found);
-        if !found.unresolved && found.entries.len() == 1 {
+        if !found.unresolved && found.external.is_empty() && found.entries.len() == 1 {
             &self.entries[*found.entries.first().unwrap()]
         } else {
             entry
@@ -166,13 +172,18 @@ impl PublicApi {
             return;
         }
         let Some(m) = self.modules.get(file) else {
-            out.unresolved = true;
+            if let Some(spec) = file.strip_prefix("external:") {
+                out.external.insert((spec.into(), path.into()));
+            } else {
+                out.unresolved = true;
+            }
             seen.remove(&key);
             return;
         };
         out.unresolved |= m.incomplete;
         let (name, tail) = path.split_once('.').unwrap_or((path, ""));
         if let Some(b) = m.exports.get(name) {
+            out.type_only |= m.type_exports.contains(name);
             self.binding(file, b, tail, entries, seen, out);
         } else if let Some(namespace) = &m.assignment {
             let local = if path.starts_with(&format!("{namespace}.")) {
@@ -202,6 +213,7 @@ impl PublicApi {
             Binding::Named(target, name) => self.exported(target, &extend(name), entries, seen, out),
             Binding::Local(name) => {
                 if let Some(import) = self.modules.get(file).and_then(|m| m.imports.get(name)) {
+                    out.type_only |= self.modules[file].type_imports.contains(name);
                     self.binding(file, import, tail, entries, seen, out);
                 } else {
                     let path = extend(name);

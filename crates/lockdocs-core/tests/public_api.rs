@@ -617,3 +617,44 @@ fn guide_context_does_not_quote_an_incompatible_parent() {
     assert!(first.contains("General guidance for all recipes"), "{first}");
     assert!(!first.contains("alpha-only connection setup"), "{first}");
 }
+
+#[test]
+fn external_alias_obeys_nearest_pin_and_refuses_conflicting_stars() {
+    let dir = fixture();
+    let base = dir.path();
+    let public = base.join("node_modules/@sample/forms");
+    let nested = public.join("node_modules/impl");
+    write(
+        base,
+        "package-lock.json",
+        &json!({"lockfileVersion":3,"packages":{
+            "":{"dependencies":{"@sample/forms":"1.2.3"}}, "node_modules/@sample/forms":{"version":"1.2.3"},
+            "node_modules/@sample/forms/node_modules/impl":{"version":"2.0.0"},
+            "node_modules/impl":{"version":"1.0.0"}, "node_modules/rival":{"version":"3.0.0"}
+        }})
+        .to_string(),
+    );
+    for (path, name, version) in [
+        (&nested, "impl", "2.0.0"),
+        (&base.join("node_modules/impl"), "impl", "1.0.0"),
+        (&base.join("node_modules/rival"), "rival", "3.0.0"),
+    ] {
+        write(path, "package.json", &json!({"name":name,"version":version,"types":"index.d.ts"}).to_string());
+        write(path, "index.d.ts", "export declare function build(): string;\n");
+    }
+    write(
+        &public,
+        "index.d.cts",
+        "export * from 'impl'; export * from 'rival'; export {build as create} from 'impl'; export type {build as hidden} from 'impl';",
+    );
+    let ask = |s| engine(base).api(s, Some("@sample/forms"), 1200).unwrap().json;
+    let a = ask("create");
+    assert_eq!(a["defining_package"], "impl@2.0.0", "{a}");
+    assert_eq!(a["package"], "@sample/forms@1.2.3");
+    assert_eq!(a["signature"], "export declare function build(): string");
+    for symbol in ["build", "hidden"] {
+        assert_ne!(ask(symbol)["status"], "exact");
+    }
+    write(&nested, "package.json", r#"{"name":"impl","version":"1.0.0"}"#);
+    assert_ne!(ask("create")["status"], "exact");
+}

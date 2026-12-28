@@ -30,6 +30,8 @@ pub struct Root {
 pub struct Resolution {
     pub entries: BTreeSet<usize>,
     pub unresolved: bool,
+    pub external: BTreeSet<(String, String)>,
+    pub type_only: bool,
 }
 
 impl PublicApi {

@@ -21,11 +21,13 @@ impl TsWalker<'_> {
             }
             "function_signature" | "function_declaration" | "generator_function_declaration" => {
                 let Some(name) = name_of(d) else { return };
-                let sig = head(outer, src, "__none__", 600).trim_end_matches(';').to_string();
+
                 let sig = if d.child_by_field_name("body").is_some() {
                     head(d, src, "body", 600)
                 } else {
-                    sig
+                    // Preserve literal whitespace, trailing commas and complete
+                    // generic constraints in installed declaration signatures.
+                    txt(outer, src).trim_end_matches(';').to_owned()
                 };
                 self.out
                     .push(entry(Kind::Function, &name, format!("{prefix}{name}"), self.file, line, sig, doc));
@@ -98,6 +100,7 @@ impl TsWalker<'_> {
                     let is_fn = value.is_some_and(|x| matches!(x.kind(), "arrow_function" | "function_expression" | "function"))
                         || v.child_by_field_name("type").is_some_and(|t| txt(t, src).contains("=>"));
                     let sig = match value {
+                        None if is_fn => format!("{kw} {}", txt(v, src)),
                         Some(val) if matches!(val.kind(), "arrow_function" | "function_expression" | "function") => {
                             let body_start = val.child_by_field_name("body").map_or(val.end_byte(), |b| b.start_byte());
                             let s = std::str::from_utf8(&src[v.start_byte()..body_start]).unwrap_or("");

@@ -10,6 +10,8 @@ use tree_sitter::{Node, Parser};
 pub(super) struct Module {
     pub(super) exports: BTreeMap<String, Binding>,
     pub(super) imports: BTreeMap<String, Binding>,
+    pub(super) type_exports: BTreeSet<String>,
+    pub(super) type_imports: BTreeSet<String>,
     pub(super) stars: Vec<String>,
     pub(super) incomplete: bool,
     pub(super) assignment: Option<String>,
@@ -24,6 +26,9 @@ pub(super) enum Binding {
 
 fn text<'a>(n: Node, src: &'a [u8]) -> &'a str {
     n.utf8_text(src).unwrap_or("")
+}
+fn type_only(n: Node) -> bool {
+    n.children(&mut n.walk()).any(|child| child.kind() == "type")
 }
 fn string(n: Node, src: &[u8]) -> String {
     text(n, src).trim_matches(['\'', '"']).to_string()
@@ -119,6 +124,9 @@ pub(super) fn module(src: &str, file: &str, files: &BTreeSet<String>) -> Module 
                     match c.kind() {
                         "namespace_import" => {
                             if let (Some(t), Some(id)) = (&target, children(c).last()) {
+                                if type_only(n) {
+                                    m.type_imports.insert(text(*id, bytes).into());
+                                }
                                 m.imports.insert(text(*id, bytes).into(), Binding::Namespace(t.clone()));
                             }
                         }
@@ -126,19 +134,25 @@ pub(super) fn module(src: &str, file: &str, files: &BTreeSet<String>) -> Module 
                             for s in children(c) {
                                 if let (Some(t), Some(name)) = (&target, s.child_by_field_name("name")) {
                                     let alias = s.child_by_field_name("alias").unwrap_or(name);
+                                    if type_only(n) || type_only(s) {
+                                        m.type_imports.insert(text(alias, bytes).into());
+                                    }
                                     m.imports.insert(text(alias, bytes).into(), Binding::Named(t.clone(), string(name, bytes)));
                                 }
                             }
                         }
                         "identifier" => {
                             if let Some(t) = &target {
+                                if type_only(n) {
+                                    m.type_imports.insert(text(c, bytes).into());
+                                }
                                 m.imports.insert(text(c, bytes).into(), Binding::Named(t.clone(), "default".into()));
                             }
                         }
                         _ => m.incomplete = true,
                     }
                 }
-            } else {
+            } else if target.is_none() {
                 m.incomplete = true;
             }
             continue;
@@ -158,15 +172,25 @@ pub(super) fn module(src: &str, file: &str, files: &BTreeSet<String>) -> Module 
                     let b = target
                         .as_ref()
                         .map_or_else(|| Binding::Local(name.clone()), |t| Binding::Named(t.clone(), name.clone()));
-                    m.exports.insert(string(alias, bytes), b);
+                    if type_only(n) || type_only(s) {
+                        m.type_exports.insert(string(alias, bytes));
+                    }
+                    if m.exports.insert(string(alias, bytes), b).is_some() {
+                        m.incomplete = true;
+                    }
                 }
             }
         } else if let Some(ns) = children(n).into_iter().find(|c| c.kind() == "namespace_export") {
             if let (Some(t), Some(id)) = (target, ns.named_child(0)) {
+                if type_only(n) {
+                    m.type_exports.insert(string(id, bytes));
+                }
                 m.exports.insert(string(id, bytes), Binding::Namespace(t));
             }
         } else if let Some(t) = target {
-            m.stars.push(t);
+            if !type_only(n) {
+                m.stars.push(t);
+            }
         } else if let Some(value) = n
             .child_by_field_name("value")
             .or_else(|| text(n, bytes).trim_start().starts_with("export =").then(|| n.named_child(0)).flatten())
@@ -189,8 +213,15 @@ pub(super) fn leaves(v: &Value, condition: &str, out: &mut Vec<(String, String)>
     match v {
         Value::String(s) => out.push((condition.into(), s.clone())),
         Value::Object(o) => {
-            if let Some(t) = o.get("types") {
-                leaves(t, &format!("{condition}/types"), out);
+            if o.contains_key("types") {
+                // TypeScript tests conditions in manifest order. An earlier
+                // import edition can have its own, distinct declaration file.
+                for (key, value) in o {
+                    if matches!(key.as_str(), "import" | "types" | "default") {
+                        leaves(value, &format!("{condition}/{key}"), out);
+                        break;
+                    }
+                }
             } else {
                 for (k, v) in o {
                     leaves(v, &format!("{condition}/{k}"), out);

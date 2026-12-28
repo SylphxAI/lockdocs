@@ -1,5 +1,6 @@
 //! Exact API lookup and version-to-version API comparison.
 
+mod linked;
 mod matches;
 mod render;
 mod upgrade;
@@ -59,6 +60,13 @@ impl Engine {
         let import = requested_import.as_deref();
         let matches = matches::find(&ready, &last, &quals, &public_path, import);
         if let Some(reason) = matches.npm_miss {
+            if matches!(reason, matches::NpmMiss::Unresolved) && missing.is_empty() {
+                if let [public] = ready.as_slice() {
+                    if let Some(answer) = linked::answer(&self.project.root, public, import, &public_path, tokens) {
+                        return Ok(self.with_answer_notices(answer, &ready, false));
+                    }
+                }
+            }
             return Ok(self.with_answer_notices(render::npm_miss(&ready, matches, &public_path, import, reason, tokens), &ready, false));
         }
         if matches.cands.is_empty() {

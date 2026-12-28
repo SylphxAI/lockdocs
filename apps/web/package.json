@@ -22,7 +22,7 @@
     "@solidjs/start": "2.2.3",
     "@sylphx/auth": "0.1.8",
     "@sylphx/auth-solid": "0.1.11",
-    "@sylphx/solid-web": "0.5.0",
+    "@sylphx/solid-web": "0.6.0",
     "@sylphx/sdk": "0.32.82",
     "@tailwindcss/vite": "4.3.5",
     "jsonc-parser": "3.3.1",

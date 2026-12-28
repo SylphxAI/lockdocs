@@ -1,4 +1,4 @@
-import { gpcWellKnownJson } from "@sylphx/solid-web/consent";
+import { gpcDiscovery } from "@sylphx/solid-web/consent";
 import { anonymousHome } from "./lib/anonymous-home";
 import { createMiddleware } from "@solidjs/start/middleware";
 import { legacySignIn } from "@/lib/auth-entry";
@@ -15,9 +15,9 @@ export default createMiddleware({ onRequest: (event) => {
   event.response.headers.set("Referrer-Policy", checkoutReturn ? "no-referrer" : "strict-origin-when-cross-origin");
   if (checkoutReturn) event.response.headers.set("Cache-Control", "private, no-store");
   event.response.headers.set("X-Frame-Options", path === "/api/analytics/tag" ? "SAMEORIGIN" : "DENY");
+  const discovery = gpcDiscovery(event.request, "2026-12-28");
+  if (discovery) return discovery;
   if (event.request.method === "GET" || event.request.method === "HEAD") {
-    if (path === "/.well-known/gpc.json") return new Response(event.request.method === "HEAD" ? null :
-      JSON.stringify(gpcWellKnownJson("2026-12-28")), { headers: { "Content-Type": "application/json" } });
     const normalized = pagePath(path);
     const canonical = normalized.replace(/^\/zh-Hant(?=\/|$)/, "/zh-TW");
     if (canonical !== normalized && chinesePaths.includes(canonical)) {

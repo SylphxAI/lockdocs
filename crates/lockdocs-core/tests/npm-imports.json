@@ -1,0 +1,193 @@
+{
+  "root": {
+    "package.json": {
+      "name": "consumer",
+      "dependencies": {
+        "@sample/forms": "1.2.3"
+      }
+    },
+    "package-lock.json": {
+      "name": "consumer",
+      "lockfileVersion": 3,
+      "packages": {
+        "": {
+          "name": "consumer",
+          "dependencies": {
+            "@sample/forms": "1.2.3"
+          }
+        },
+        "node_modules/@sample/forms": {
+          "version": "1.2.3"
+        }
+      }
+    }
+  },
+  "package": {
+    "package.json": "{\"name\": \"@sample/forms\", \"version\": \"1.2.3\", \"exports\": {\".\": {\"types\": \"./index.d.cts\", \"default\": \"./index.cjs\"}, \"./next\": {\"types\": \"./next/index.d.ts\", \"default\": \"./next/index.js\"}, \"./conditional\": {\"import\": {\"types\": \"./import.d.mts\"}, \"require\": {\"types\": \"./require.d.cts\"}}, \"./cycle\": \"./cycle.d.ts\", \"./missing\": \"./missing.d.ts\", \"./features/*\": \"./features/*.d.ts\", \"./features/blocked\": null, \"./internal-api\": \"./internal/types.d.ts\"}}",
+    "index.d.cts": "import * as f from './stable/index.cjs';\nexport * from './stable/index.cjs';\nexport { f, f as default };\n",
+    "stable/index.d.cts": "export * from './types.cjs';\nexport { build as create } from './types.cjs';\n",
+    "stable/types.d.cts": "/** Stable builder. */\nexport declare function build(message?: string): Form;\nexport declare class Form { strict(message?: string): Form; }\n",
+    "next/index.d.ts": "export * from './types.js';\n",
+    "next/types.d.ts": "export declare function build(): ModernForm;\nexport declare class Form { strict(): ModernForm; }\nexport declare function email(options?: Options): EmailSchema;\n",
+    "unexported.d.ts": "export declare const email: RegExp;\nexport declare class Form { strict(): WrongForm; }\n",
+    "import.d.mts": "export declare function build(value: string): string;\n",
+    "require.d.cts": "export declare function build(value: number): number;\n",
+    "cycle.d.ts": "export * from './cycle2.js';\nexport * from './stable/types.cjs';\n",
+    "cycle2.d.ts": "export * from './cycle.js';\n",
+    "features/one.d.ts": "export declare function build(one: boolean): boolean;\n",
+    "features/blocked.d.ts": "export declare function build(blocked: never): never;\n",
+    "internal/types.d.ts": "export declare function build(visible: string): string;\n"
+  },
+  "fetched": {
+    "package": {
+      "package.json": "{\"name\":\"@sample/forms\",\"version\":\"1.2.3\",\"exports\":{\".\":\"./index.d.cts\",\"./v1\":\"./v1/index.d.cts\",\"./v2\":\"./v2/index.d.cts\",\"./renamed\":\"./renamed.d.cts\"}}",
+      "index.d.cts": "import * as forms from './v1/exports.cjs';\nexport * from './v1/exports.cjs';\nexport { forms, forms as default };\n",
+      "v1/index.d.cts": "import * as forms from './exports.cjs';\nexport * from './exports.cjs';\nexport { forms, forms as default };\n",
+      "renamed.d.cts": "import * as forms from './v1/exports.cjs';\nexport * from './v1/exports.cjs';\nexport { forms as other, forms as default };\n",
+      "v1/exports.d.cts": "export declare function build(): Stable;\n",
+      "v2/index.d.cts": "export declare function build(): Modern;\n"
+    },
+    "site": {
+      "docs/reference.mdx": "---\ntitle: Reference\n---\nimport Panel from 'plumbing/components';\n\n## Setup\n\n```ts\nimport * as forms from '@sample/forms/v2';\n```\n\n## Recipe\n\nModern-only neighboring recipe.\n\n## Stable override\n\n```ts\nimport * as forms from '@sample/forms/v1';\n```\nStable override recipe.\n",
+      "docs/v1.mdx": "# Stable\n\nStable versioned recipe.\n",
+      "docs/v2/guide.mdx": "# Modern\n\nModern versioned recipe.\n",
+      "docs/shared.mdx": "# Shared\n\nShared neutral recipe.\n"
+    }
+  },
+  "cases": {
+    "public imports, patterns and conditional disagreement": [
+      {"api": "Form.strict", "package": "@sample/forms", "signature": "strict(message?: string): Form", "file": "stable/types.d.cts", "line": 3, "import": "@sample/forms", "status": "exact"},
+      {"api": "f.Form.strict", "package": "@sample/forms", "signature": "strict(message?: string): Form", "file": "stable/types.d.cts", "line": 3, "import": "@sample/forms", "status": "exact"},
+      {"api": "default.Form.strict", "package": "@sample/forms", "signature": "strict(message?: string): Form", "file": "stable/types.d.cts", "line": 3, "import": "@sample/forms", "status": "exact"},
+      {"api": "create", "package": "@sample/forms", "doc": "Stable builder.", "signature_contains": "build(message?: string)", "status": "exact"},
+      {"api": "email", "package": "@sample/forms", "contains": ["Alternate import `@sample/forms/next`"], "excludes": ["RegExp"], "status": "not_exported", "absent": "signature"},
+      {"api": "NotAForm.strict", "package": "@sample/forms", "not_exact": true},
+      {"api": "Form.strict", "package": "@sample/forms/next", "signature": "strict(): ModernForm", "import": "@sample/forms/next", "status": "exact"},
+      {"api": "@sample/forms/next.Form.strict", "package": null, "signature": "strict(): ModernForm", "import": "@sample/forms/next", "status": "exact"},
+      {"api": "build", "package": "npm:@sample/forms/features/one@1.2.3", "contains": ["one: boolean"], "status": "exact"},
+      {"api": "build", "package": "@sample/forms/conditional", "status": "ambiguous", "absent": "signature", "applicability_contains": "require/types"},
+      {"api": "build", "package": "@sample/forms/missing", "status": "unresolved"},
+      {"api": "build", "package": "@sample/forms/cycle", "status": "exact"},
+      {"api": "build", "package": "@sample/forms/internal-api", "file": "internal/types.d.ts", "status": "exact"},
+      {"api": "build", "package": "@sample/forms/features/blocked", "not_exact": true}
+    ],
+    "umd global namespace": [
+      {"write": {"index.d.cts": "import * as f from './stable/index.cjs';\nexport * from './stable/index.cjs';\nexport { f, f as default };\n\nexport as namespace Forms;\n"}},
+      {"api": "f.build", "package": "@sample/forms", "contains": ["build(message?: string)"], "status": "exact"}
+    ],
+    "same version live and disk refresh": [
+      {"api": "build", "package": "@sample/forms", "contains": ["message?: string"], "status": "exact"},
+      {"write": {"stable/types.d.cts": "export declare function build(message?: number): Form;\n"}},
+      {"api": "build", "package": "@sample/forms", "contains": ["message?: number"], "reload": true, "status": "exact"},
+      {"write": {"package.json": "{\"name\": \"@sample/forms\", \"version\": \"1.2.3\", \"exports\": {\".\": {\"types\": \"./next/index.d.ts\", \"default\": \"./index.cjs\"}, \"./next\": {\"types\": \"./next/index.d.ts\", \"default\": \"./next/index.js\"}, \"./conditional\": {\"import\": {\"types\": \"./import.d.mts\"}, \"require\": {\"types\": \"./require.d.cts\"}}, \"./cycle\": \"./cycle.d.ts\", \"./missing\": \"./missing.d.ts\", \"./features/*\": \"./features/*.d.ts\", \"./features/blocked\": null, \"./internal-api\": \"./internal/types.d.ts\"}}"}},
+      {"api": "build", "package": "@sample/forms", "contains": ["build(): ModernForm"], "reload": true, "status": "exact"}
+    ],
+    "separate DefinitelyTyped declarations": [
+      {"replace": {"package.json": "{\"name\":\"@sample/forms\",\"version\":\"1.2.3\",\"main\":\"index.js\"}", "index.js": "module.exports = {};\n"}, "types": {"package.json": "{\"name\":\"@types/sample__forms\",\"version\":\"1.0.0\",\"types\":\"index.d.ts\"}", "index.d.ts": "export = Forms;\ndeclare namespace Forms { function build(input: string): string; }\n"}},
+      {"api": "build", "package": "@sample/forms", "contains": ["build(input: string)"], "file": "@types/sample__forms/index.d.ts", "status": "exact"}
+    ],
+    "readme live and disk refresh": [
+      {"write": {"README.md": "# Cache example\n\nThe documentation generation is first.\n"}},
+      {"docs": "cache example", "package": "@sample/forms", "contains": ["generation is first"], "tokens": 1200},
+      {"write": {"README.md": "# Cache example\n\nThe documentation generation is later.\n"}},
+      {"docs": "cache example", "package": "@sample/forms", "contains": ["generation is later"], "excludes": ["generation is first"], "tokens": 1200, "reload": true}
+    ],
+    "requested import graph and overview": [
+      {"docs": "build strict email", "package": "@sample/forms", "contains": ["message?: string"], "excludes": ["ModernForm", "WrongForm", "RegExp"], "files": "stable/"},
+      {"docs": "build strict email", "package": "npm:@sample/forms@1.2.3", "contains": ["message?: string"], "excludes": ["ModernForm", "WrongForm", "RegExp"], "files": "stable/"},
+      {"docs": "build strict email", "package": null, "contains": ["message?: string"], "excludes": ["ModernForm", "WrongForm", "RegExp"], "files": "stable/"},
+      {"docs": "", "package": "@sample/forms", "excludes": ["email"]},
+      {"docs": "build strict email", "package": "@sample/forms/next", "contains": ["ModernForm", "EmailSchema"], "files": "next/types.d.ts"},
+      {"docs": "build strict email", "package": "npm:@sample/forms/next@1.2.3", "contains": ["ModernForm", "EmailSchema"], "files": "next/types.d.ts"},
+      {"docs": "build", "package": "@sample/forms/features/blocked", "error": ""},
+      {"docs": "build", "package": "@sample/forms/not-exported", "error": ""}
+    ],
+    "legacy subpaths": [
+      {"write": {"package.json": "{\"name\":\"@sample/forms\",\"version\":\"1.2.3\",\"types\":\"index.d.cts\"}", "headers.d.ts": "export * from './request/headers.js';\n", "request/headers.d.ts": "/** Read incoming request headers. */\nexport declare function headers(): ReadonlyHeaders;\n"}},
+      {"docs": "incoming request headers", "package": "@sample/forms", "contains": ["headers(): ReadonlyHeaders"]},
+      {"docs": "incoming request headers", "package": "@sample/forms/headers", "contains": ["headers(): ReadonlyHeaders"], "files": "request/headers.d.ts"},
+      {"api": "headers", "package": "@sample/forms/headers", "import": "@sample/forms/headers", "status": "exact"},
+      {"docs": "incoming request headers", "package": "@sample/forms/request/headers", "contains": ["headers(): ReadonlyHeaders"], "files": "request/headers.d.ts"},
+      {"api": "headers", "package": "@sample/forms/request/headers", "import": "@sample/forms/request/headers", "status": "exact"},
+      {"api": "headers", "package": "@sample/forms", "status": "not_exported"},
+      {"docs": "headers", "package": "@sample/forms/absent", "error": "", "tokens": 1200}
+    ],
+    "alias and deprecation scope": [
+      {"write": {"stable/types.d.cts": "/** Use `email` instead to build strict forms. */\nexport declare function build(message?: string): StableForm;\n"}},
+      {"docs": "create build", "package": "@sample/forms", "contains": ["StableForm"], "excludes": ["ModernForm", "RegExp", "EmailSchema"], "files": "stable/types.d.cts"}
+    ],
+    "identical declaration identities": [
+      {"write": {"stable/index.d.cts": "export * from './same.cjs';\n", "next/index.d.ts": "export * from './same.js';\n", "stable/same.d.cts": "/** Shared behavior. */\nexport declare function shared(): string;\n", "next/same.d.ts": "/** Shared behavior. */\nexport declare function shared(): string;\n"}},
+      {"docs": "shared behavior", "package": "@sample/forms", "files": "stable/same.d.cts", "hits": 1, "tokens": 1200},
+      {"docs": "shared behavior", "package": "@sample/forms/next", "files": "next/same.d.ts", "hits": 1, "tokens": 1200}
+    ],
+    "export refresh and version drift": [
+      {"docs": "build", "package": "@sample/forms", "excludes": ["ModernForm"]},
+      {"write": {"package.json": "{\"name\": \"@sample/forms\", \"version\": \"1.2.3\", \"exports\": {\".\": {\"types\": \"./next/index.d.ts\", \"default\": \"./index.cjs\"}, \"./next\": {\"types\": \"./next/index.d.ts\", \"default\": \"./next/index.js\"}, \"./conditional\": {\"import\": {\"types\": \"./import.d.mts\"}, \"require\": {\"types\": \"./require.d.cts\"}}, \"./cycle\": \"./cycle.d.ts\", \"./missing\": \"./missing.d.ts\", \"./features/*\": \"./features/*.d.ts\", \"./features/blocked\": null, \"./internal-api\": \"./internal/types.d.ts\"}}"}},
+      {"docs": "build strict", "package": "@sample/forms", "contains": ["ModernForm"], "excludes": ["message?: string"], "reload": true},
+      {"write": {"package.json": "{\"name\": \"@sample/forms\", \"version\": \"2.0.0\", \"exports\": {\".\": {\"types\": \"./next/index.d.ts\", \"default\": \"./index.cjs\"}, \"./next\": {\"types\": \"./next/index.d.ts\", \"default\": \"./next/index.js\"}, \"./conditional\": {\"import\": {\"types\": \"./import.d.mts\"}, \"require\": {\"types\": \"./require.d.cts\"}}, \"./cycle\": \"./cycle.d.ts\", \"./missing\": \"./missing.d.ts\", \"./features/*\": \"./features/*.d.ts\", \"./features/blocked\": null, \"./internal-api\": \"./internal/types.d.ts\"}}"}},
+      {"docs": "build", "package": "@sample/forms", "error": "refusing to substitute", "tokens": 1200},
+      {"pin": "2.0.0"},
+      {"docs": "build strict", "package": "@sample/forms", "contains": ["ModernForm"], "excludes": ["message?: string"], "packages": ["@sample/forms@2.0.0"]},
+      {"docs": "build", "package": "npm:@sample/forms@1.2.3", "error": "", "tokens": 1200}
+    ],
+    "question import tokens": [
+      {"docs": "What does build() from @sample/forms/next return?", "package": "@sample/forms", "contains": ["build(): ModernForm"], "excludes": ["message?: string"], "tokens": 1200},
+      {"docs": "What does build() from @sample/forms/next return?", "package": null, "contains": ["build(): ModernForm"], "excludes": ["message?: string"], "tokens": 1200},
+      {"docs": "What does build() from @sample/forms/next return?", "package": "@sample/forms/features/one", "contains": ["one: boolean"], "excludes": ["ModernForm"], "tokens": 1200},
+      {"docs": "build not-@sample/forms/next-extra", "package": "@sample/forms", "contains": ["message?: string"], "tokens": 1200}
+    ],
+    "public callable before transitive member": [
+      {"write": {"next/types.d.ts": "import { Config } from '../config.js';\nexport declare function build(): ModernForm;\n", "config.d.ts": "export interface Request {\n/** Is build synchronous or does it return a Promise? The build return is synchronous. */\nbuild: Promise<string>;\n}\n"}},
+      {"docs": "Is build() from @sample/forms/next synchronous or does it return a Promise?", "package": "@sample/forms", "contains": ["build(): ModernForm"], "first": "build", "tokens": 500}
+    ],
+    "prose and parent context": [
+      {"write": {"README.md": "# Forms\n\nCommon introduction for all editions.\n\n## Modern setup\n\nUse the modern edition.\n\n```ts\nimport { build } from '@sample/forms/next';\n```\n\n### Modern validation\n\nA modern-only validation recipe.\n\n## Stable setup\n\n```ts\nimport { build } from '@sample/forms';\n```\n\n### Stable validation\n\nA stable-only validation recipe.\n"}},
+      {"docs": "validation recipe", "package": "@sample/forms", "contains": ["stable-only validation"], "excludes": ["modern-only validation"]},
+      {"docs": "validation recipe", "package": "@sample/forms/next", "contains": ["modern-only validation"], "excludes": ["stable-only validation"]}
+    ],
+    "child edition override": [
+      {"write": {"README.md": "# Guide\n\nCommon introduction across all editions.\n\n## Setup\n\nThe incompatible parent-only setup.\n\n```ts\nimport { build } from '@sample/forms/next';\n```\n\n### Recipe\n\nA stable-only frobnication recipe.\n\n```ts\nimport { build } from '@sample/forms';\n```\n"}},
+      {"docs": "frobnication recipe", "package": "@sample/forms", "contains": ["stable-only frobnication", "Common introduction"], "excludes": ["incompatible parent-only", "@sample/forms/next"], "tokens": 1200}
+    ],
+    "mixed and unknown imports after reload": [
+      {"write": {"README.md": "# Recipes\n\n## Mixed\n\nMixed-only frobnication recipe.\n\n```ts\nimport '@sample/forms';\nimport '@sample/forms/next';\n```\n\n## Unknown\n\nUnknown-only frobnication recipe.\n\n```js\nconst f = require('@sample/forms/not-exported');\n```\n\n## Unrelated\n\nUnrelated-only frobnication recipe.\n\n```ts\nimport 'other/dependency';\n```\n"}},
+      {"docs": "frobnication recipe", "package": "@sample/forms", "contains": ["Unrelated-only frobnication"], "excludes": ["Mixed-only frobnication", "Unknown-only frobnication"], "reload": true},
+      {"docs": "frobnication recipe", "package": "@sample/forms/next", "contains": ["Unrelated-only frobnication"], "excludes": ["Mixed-only frobnication", "Unknown-only frobnication"], "reload": true},
+      {"write": {"README.md": "# Recipe\n\nRefreshed-only frobnication recipe.\n\n```ts\nimport '@sample/forms/next';\n```\n"}},
+      {"docs": "frobnication recipe", "package": "@sample/forms", "excludes": ["Refreshed-only"]},
+      {"docs": "frobnication recipe", "package": "@sample/forms/next", "contains": ["Refreshed-only"]}
+    ],
+    "transparent aliases vs shared helpers": [
+      {"write": {"package.json": "{\"name\": \"@sample/forms\", \"version\": \"1.2.3\", \"exports\": {\".\": {\"types\": \"./index.d.cts\", \"default\": \"./index.cjs\"}, \"./next\": {\"types\": \"./next/index.d.ts\", \"default\": \"./next/index.js\"}, \"./conditional\": {\"import\": {\"types\": \"./import.d.mts\"}, \"require\": {\"types\": \"./require.d.cts\"}}, \"./cycle\": \"./cycle.d.ts\", \"./missing\": \"./missing.d.ts\", \"./features/*\": \"./features/*.d.ts\", \"./features/blocked\": null, \"./internal-api\": \"./internal/types.d.ts\", \"./alias\": \"./alias.d.ts\", \"./renamed\": \"./renamed.d.ts\"}}", "alias.d.ts": "export * from './next/index.js';\n", "renamed.d.ts": "export * from './next/index.js';\nexport { build as renamed } from './next/index.js';\n", "helper.d.ts": "export declare class Helper {}\n", "README.md": "# Guide\n\n## Alias\n\nTransparent-only frobnication recipe.\n\n```ts\nimport '@sample/forms/alias';\n```\n\n## Renamed\n\nRenamed-only frobnication recipe.\n\n```ts\nimport '@sample/forms/renamed';\n```\n\n## Stable\n\nStable-only frobnication recipe.\n\n```ts\nimport '@sample/forms';\n```\n", "stable/types.d.cts": "import { Helper } from '../helper.js';\nimport { External } from 'external-dependency';\n/** Stable builder. */\nexport declare function build(message?: string): Form;\nexport declare class Form { strict(message?: string): Form; }\n", "next/types.d.ts": "import { Helper } from '../helper.js';\nimport { External } from 'external-dependency';\nexport declare function build(): ModernForm;\nexport declare class Form { strict(): ModernForm; }\nexport declare function email(options?: Options): EmailSchema;\n"}},
+      {"docs": "frobnication recipe", "package": "@sample/forms/next", "contains": ["Transparent-only frobnication"], "excludes": ["Stable-only frobnication", "Renamed-only frobnication"]},
+      {"docs": "frobnication recipe", "package": "@sample/forms", "contains": ["Stable-only frobnication"], "excludes": ["Transparent-only frobnication"]}
+    ],
+    "additive helpers": [
+      {"write": {"package.json": "{\"name\": \"@sample/forms\", \"version\": \"1.2.3\", \"exports\": {\".\": {\"types\": \"./index.d.cts\", \"default\": \"./index.cjs\"}, \"./next\": {\"types\": \"./next/index.d.ts\", \"default\": \"./next/index.js\"}, \"./conditional\": {\"import\": {\"types\": \"./import.d.mts\"}, \"require\": {\"types\": \"./require.d.cts\"}}, \"./cycle\": \"./cycle.d.ts\", \"./missing\": \"./missing.d.ts\", \"./features/*\": \"./features/*.d.ts\", \"./features/blocked\": null, \"./internal-api\": \"./internal/types.d.ts\", \"./config\": \"./config.d.ts\"}}", "config.d.ts": "export { configure } from 'external-helper';\n", "README.md": "# Guide\n\n## Configuration\n\nAdditive-only configuration recipe.\n\n```ts\nimport { configure } from '@sample/forms/config';\n```\n\n## Alternate\n\nAlternate-only configuration recipe.\n\n```ts\nimport { build } from '@sample/forms/next';\n```\n"}},
+      {"docs": "configuration recipe", "package": "@sample/forms", "contains": ["Additive-only configuration"], "excludes": ["Alternate-only configuration"]},
+      {"docs": "configuration recipe", "package": "@sample/forms/next", "excludes": ["Additive-only configuration"]}
+    ],
+    "guide modes": [
+      {"write": {"docs/modes.md": "# Recipes\n\n[MODES: alpha, beta]\n\n## Shared\nShared frobnication recipe.\n\n## Override\n[MODES: gamma]\n\nGamma frobnication recipe.\n\n### Details\nDetailed frobnication recipe.\n\n## Extra\nExtra frobnication recipe.\n\n> [MODES: fake]\n\n```text\n[MODES: fake]\n```\n"}},
+      {"docs": "frobnication recipe alpha mode", "package": "@sample/forms", "contains": ["Guide modes: alpha, beta", "Guide modes: gamma"], "modes": {" › Shared": ["alpha", "beta"], " › Details": ["gamma"], " › Extra": ["alpha", "beta"]}}
+    ],
+    "guide parent compatibility": [
+      {"write": {"docs/recipes.md": "# Handbook\n\nGeneral guidance for all recipes.\n\n## Setup\n\n[MODES: alpha]\n\nUse the alpha-only connection setup for this recipe.\n\n### Recipe\n\n[MODES: beta]\n\nExecute the unique transmogrification operation.\n"}},
+      {"docs": "unique transmogrification operation", "package": "@sample/forms", "first_contains": ["Guide modes: beta", "General guidance for all recipes"], "first_excludes": ["alpha-only connection setup"]}
+    ],
+    "workspace importer precedence, ambiguity and drift": [
+      {"install": {"package.json": "{\"name\": \"root\", \"workspaces\": [\"apps/*\"]}", "node_modules/lib/package.json": "{\"name\": \"lib\", \"version\": \"1.0.0\", \"types\": \"index.d.ts\"}", "apps/a/node_modules/lib/package.json": "{\"name\": \"lib\", \"version\": \"2.0.0\", \"types\": \"index.d.ts\"}", "apps/a/package.json": "{\"name\": \"a\", \"dependencies\": {\"lib\": \"2.0.0\"}}", "package-lock.json": "{\"lockfileVersion\": 3, \"packages\": {\"\": {\"name\": \"root\", \"workspaces\": [\"apps/*\"]}, \"node_modules/lib\": {\"name\": \"lib\", \"version\": \"1.0.0\", \"types\": \"index.d.ts\"}, \"apps/a/node_modules/lib\": {\"name\": \"lib\", \"version\": \"2.0.0\", \"types\": \"index.d.ts\"}, \"apps/a\": {\"name\": \"a\", \"dependencies\": {\"lib\": \"2.0.0\"}}}}", "node_modules/lib/index.d.ts": "export declare const release: '1.0.0';\n", "node_modules/lib/README.md": "# Release\n\nCurrent release is 1.0.0.\n", "apps/a/node_modules/lib/index.d.ts": "export declare const release: '2.0.0';\n", "apps/a/node_modules/lib/README.md": "# Release\n\nCurrent release is 2.0.0.\n"}},
+      {"api": "release", "package": "lib", "status": "exact", "cwd": "apps/a", "contains": ["apps/a", "2.0.0", "index.d.ts:1"]},
+      {"api": "release", "package": "lib", "status": "exact", "contains": ["a (apps/a)", "apps/a/node_modules/lib", "2.0.0", "index.d.ts:1"]},
+      {"docs": "current release", "package": "lib", "tokens": 1200, "contains": ["a (apps/a)", "Current release is 2.0.0", "README.md:"]},
+      {"install": {"apps/b/package.json": "{\"name\": \"b\", \"dependencies\": {\"lib\": \"1.0.0\"}}", "package-lock.json": "{\"lockfileVersion\": 3, \"packages\": {\"\": {\"name\": \"root\", \"workspaces\": [\"apps/*\"]}, \"node_modules/lib\": {\"name\": \"lib\", \"version\": \"1.0.0\", \"types\": \"index.d.ts\"}, \"apps/a/node_modules/lib\": {\"name\": \"lib\", \"version\": \"2.0.0\", \"types\": \"index.d.ts\"}, \"apps/a\": {\"name\": \"a\", \"dependencies\": {\"lib\": \"2.0.0\"}}, \"apps/b\": {\"name\": \"b\", \"dependencies\": {\"lib\": \"1.0.0\"}}}}"}},
+      {"api": "release", "package": "lib", "status": "exact", "cwd": "apps/b", "contains": ["apps/b", "1.0.0", "index.d.ts:1"]},
+      {"docs": "current release", "package": "lib", "tokens": 1200, "error": "lib@2.0.0 — a (apps/a); lib@1.0.0 — b (apps/b)"},
+      {"api": "release", "package": "lib", "error": "lib@2.0.0 — a (apps/a); lib@1.0.0 — b (apps/b)"},
+      {"api": "release", "package": "lib@2.0.0", "status": "exact"},
+      {"edit": {"apps/a/node_modules/lib/package.json": "{\"name\": \"lib\", \"version\": \"1.0.0\", \"types\": \"index.d.ts\"}"}},
+      {"api": "release", "package": "lib@2.0.0", "error": "drift"}
+    ]
+  }
+}

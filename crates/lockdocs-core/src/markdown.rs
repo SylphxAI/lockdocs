@@ -70,8 +70,9 @@ pub(crate) fn split_scoped(text: &str, title: &str, package: Option<&str>) -> Ve
         if !body.is_empty() {
             let own = example_imports(body);
             let scope = stack.last_mut().unwrap();
-            for import in &own {
-                scope.imports.retain(|old| import_base(old) != import_base(import));
+            if !scope.imports.is_empty() && !own.is_empty() {
+                let replaced: std::collections::HashSet<_> = own.iter().map(|s| import_base(s)).collect();
+                scope.imports.retain(|s| !replaced.contains(import_base(s)));
             }
             scope.imports.extend(own);
             scope.imports.sort();
@@ -182,14 +183,7 @@ fn push_sized(out: &mut Vec<Section>, section: &Section) {
     let body = &section.text;
     let line = section.line;
     if body.len() <= MAX_CHARS {
-        out.push(Section {
-            heading: section.heading.clone(),
-            line,
-            text: body.to_string(),
-            imports: section.imports.clone(),
-            guide_modes: section.guide_modes.clone(),
-            parents: section.parents.clone(),
-        });
+        out.push(section.clone());
         return;
     }
     let mut buf = String::new();

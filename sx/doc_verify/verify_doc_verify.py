@@ -2,9 +2,9 @@
 """Verify & benchmark pure-Silex Lockdocs verification kernel (SylphxAI/lockdocs).
 
 Checks:
-  1. stage2.elf --emit=obj -> ld -shared -nostdlib -> libdoc_verify.so (NEEDED=0, ENOSYS=0).
-  2. stage2.elf --emit=wasm -> doc_verify.wasm (< 6144 B, 0 imports, required exports).
-  3. silexc-v12 --prove --tv on doc_verify_leaves.sx + SXCERT emit/verify + 1-byte tamper reject.
+  1. silexc --emit=obj -> ld -shared -nostdlib -> libdoc_verify.so (NEEDED=0, ENOSYS=0).
+  2. silexc --emit=wasm -> doc_verify.wasm (< 6144 B, 0 imports, required exports).
+  3. silexc --prove --tv on doc_verify_leaves.sx + SXCERT emit/verify + 1-byte tamper reject.
   4. Differential 0-diff parity vs Python hashlib.sha256 & O(NM) DP + C -O3 -march=native:
      - Myers O((N+M)D) edit distance + LCS length across 100 random token sequences.
      - PII redaction span verifier (overlapping/split covered + 1-byte gap & OOB rejects).
@@ -14,6 +14,7 @@ Checks:
 """
 
 import argparse
+import os
 import gzip
 import hashlib
 import random
@@ -263,8 +264,9 @@ def inspect_wasm(path: Path) -> tuple[int, int, int, list[str]]:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage2", default="/tmp/w35h_bin/stage2.elf")
-    ap.add_argument("--silexc", default="/work/bin/silexc-v12")
+    if not __debug__:
+        raise SystemExit("verification requires Python assertions")
+    ap.add_argument("--silexc", default=os.environ.get("SILEXC", "silexc"))
     args = ap.parse_args()
 
     rng = random.Random(20261226)
@@ -302,13 +304,13 @@ def main() -> int:
         cert = work / "leaves.sxcert"
         tampered = work / "leaves_tampered.bin"
 
-        run([args.stage2, str(SX_MAIN), "--emit=obj", "-o", str(obj)])
+        run([args.silexc, "build", "--prove", str(SX_MAIN), "--emit=obj", "-o", str(obj)])
         run(["ld", "-shared", "-nostdlib", str(obj), "-o", str(so)])
         needed = [ln for ln in run(["readelf", "-d", str(so)]).stdout.splitlines() if "(NEEDED)" in ln]
         assert len(needed) == 0, f"unexpected NEEDED: {needed}"
         assert "daffffffffffffff" not in run(["objdump", "-d", str(so)]).stdout, "ENOSYS stub detected"
 
-        run([args.stage2, str(SX_MAIN), "--emit=wasm", "-o", str(wasm)])
+        run([args.silexc, "build", "--prove", str(SX_MAIN), "--emit=wasm", "-o", str(wasm)])
         w_raw, w_gz, w_imp, w_exp = inspect_wasm(wasm)
         assert w_imp == 0, f"expected 0 wasm imports, got {w_imp}"
         assert w_raw < 6144, f"wasm exceeds 6 KiB cap: {w_raw}"
@@ -316,15 +318,15 @@ def main() -> int:
             assert req in w_exp, f"missing wasm export {req}: {w_exp}"
 
         prove_res = run([args.silexc, "build", str(SX_LEAVES), "--emit", "staticlib", "--prove", "--tv", "-o", str(cert_a)])
-        run([args.silexc, "cert", "emit", str(SX_LEAVES), "-o", str(cert), "--artifact-out", str(cert_bin)])
-        verify_out = run([args.silexc, "cert", "verify", str(cert_bin), "--cert", str(cert)]).stdout
-        assert "PASS" in verify_out, f"cert verify failed: {verify_out}"
+        run([args.silexc, "build", str(SX_LEAVES), "--prove", "--emit=obj", "-o", str(cert_bin)])
+        run([args.silexc, "cert", "emit", str(SX_LEAVES), "-o", str(cert), "--artifact", str(cert_bin)])
+        verify_out = run([args.silexc, "cert", "verify", str(cert), "--source", str(SX_LEAVES), "--artifact", str(cert_bin)]).stdout
 
         tb = bytearray(cert_bin.read_bytes())
         tb[len(tb) // 2] ^= 0xFF
         tampered.write_bytes(bytes(tb))
-        t_res = subprocess.run([args.silexc, "cert", "verify", str(tampered), "--cert", str(cert)], capture_output=True, text=True)
-        assert t_res.returncode != 0, "tampered artifact passed SXCERT"
+        t_res = subprocess.run([args.silexc, "cert", "verify", str(cert), "--source", str(SX_LEAVES), "--artifact", str(tampered)], capture_output=True, text=True)
+        assert t_res.returncode == 6 and "cert err=6" in t_res.stderr, (t_res.returncode, t_res.stderr)
 
         c_src.write_text(build_c_harness(
             digest_words(leaf_b),

@@ -18,4 +18,7 @@ test("language picker carries HKD through sign-in and native checkout", async ({
   await expect(page).toHaveURL("https://checkout.stripe.com/fixture");
   expect(auth.checkouts).toMatchObject([{ currency_code: "HKD", cancel_url: back,
     success_url: auth.origin + "/dashboard?billing=return&session_id={CHECKOUT_SESSION_ID}&lang=fr&currency=HKD" }]);
+  // The account can still be Free while the payment confirmation is pending.
+  await page.goto(auth.origin + "/dashboard?billing=return&lang=fr&currency=HKD");
+  await expect(page.getByRole("link", { name: /See plans/ })).toHaveAttribute("href", "/fr/pricing?currency=HKD");
 });

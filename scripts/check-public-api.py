@@ -45,28 +45,42 @@ def main():
             return json.loads(run([binary, "api", symbol, "--pkg", package, "-C", str(root), "--offline", "--json"], env=env))
 
         def verify(answer, root, version, symbol, package="zod"):
-            assert any(p["package"] == f"zod@{version}" for p in answer["provenance"]), answer
-            assert all(not p["registry_fetched"] and p["upstream"] is None for p in answer["provenance"]), answer
+            if not (any(p["package"] == f"zod@{version}" for p in answer["provenance"])):
+                raise AssertionError(answer)
+            if not (all(not p["registry_fetched"] and p["upstream"] is None for p in answer["provenance"])):
+                raise AssertionError(answer)
             if symbol == "z.email" and version == "3.25.76" and package == "zod":
-                assert answer["status"] == "not_exported", answer
-                assert "signature" not in answer, answer
-                assert any(a["import"] == "zod/v4" and "function email(" in a["signature"] for a in answer["alternatives"]), answer
+                if not (answer["status"] == "not_exported"):
+                    raise AssertionError(answer)
+                if not ("signature" not in answer):
+                    raise AssertionError(answer)
+                if not (any(a["import"] == "zod/v4" and "function email(" in a["signature"] for a in answer["alternatives"])):
+                    raise AssertionError(answer)
                 return
-            assert answer["status"] == "exact" and answer["import"] == package, answer
-            assert answer["applicability"] and all(a["import"] == package for a in answer["applicability"]), answer
+            if not (answer["status"] == "exact" and answer["import"] == package):
+                raise AssertionError(answer)
+            if not (answer["applicability"] and all(a["import"] == package for a in answer["applicability"])):
+                raise AssertionError(answer)
             source = root / "node_modules/zod" / answer["file"]
             line = source.read_text().splitlines()[answer["line"] - 1]
             if symbol == "ZodObject.strict":
-                assert "strict(message?: errorUtil.ErrMessage)" in answer["signature"], answer
-                assert "strict(message?: errorUtil.ErrMessage)" in line, line
+                if not ("strict(message?: errorUtil.ErrMessage)" in answer["signature"]):
+                    raise AssertionError(answer)
+                if not ("strict(message?: errorUtil.ErrMessage)" in line):
+                    raise AssertionError(line)
             elif symbol == "z.strictObject":
-                assert "strictObject" in answer["signature"] and "strictObject" in line, answer
-                assert ('"strict"' if version.startswith("3.") else "core.$strict") in answer["signature"], answer
+                if not ("strictObject" in answer["signature"] and "strictObject" in line):
+                    raise AssertionError(answer)
+                if not (('"strict"' if version.startswith("3.") else "core.$strict") in answer["signature"]):
+                    raise AssertionError(answer)
             else:
-                assert answer["kind"] == "function" and "function email(" in answer["signature"] and "): ZodEmail" in answer["signature"], answer
-                assert "function email(" in line, line
+                if not (answer["kind"] == "function" and "function email(" in answer["signature"] and "): ZodEmail" in answer["signature"]):
+                    raise AssertionError(answer)
+                if not ("function email(" in line):
+                    raise AssertionError(line)
             for a in answer["applicability"]:
-                assert (root / "node_modules/zod" / a["entrypoint"]).is_file(), a
+                if not ((root / "node_modules/zod" / a["entrypoint"]).is_file()):
+                    raise AssertionError(a)
 
         cases = [(roots[0], "3.25.76", "ZodObject.strict", "zod"),
                  (roots[0], "3.25.76", "z.strictObject", "zod"),
@@ -80,17 +94,21 @@ def main():
             return json.loads(run([binary, "docs", query, "--pkg", package, "-C", str(root), "--offline", "--json", "--tokens", "4000"], env=env))
 
         def verify_docs(answer, version, major):
-            assert answer["packages"] == [f"zod@{version}"], answer
+            if not (answer["packages"] == [f"zod@{version}"]):
+                raise AssertionError(answer)
             hits = [h for h in answer["hits"] if h["kind"] != "doc"]
-            assert hits and all(h["file"].startswith(f"v{major}/") for h in hits), answer
+            if not (hits and all(h["file"].startswith(f"v{major}/") for h in hits)):
+                raise AssertionError(answer)
             return hits
 
         for root, version in zip(roots, versions):
             major = version[0]
             hits = verify_docs(docs(root), version, major)
-            assert any("strict" in h["path"].lower() for h in hits[:5]), hits[:5]
+            if not (any("strict" in h["path"].lower() for h in hits[:5])):
+                raise AssertionError(hits[:5])
             if major == "4":
-                assert any(h["path"] == "strictObject" for h in hits), hits
+                if not (any(h["path"] == "strictObject" for h in hits)):
+                    raise AssertionError(hits)
             print(f"docs: zod@{version}: " + ", ".join(h["path"] for h in hits[:5]))
             other = "4" if major == "3" else "3"
             verify_docs(docs(root, f"zod/v{other}"), version, other)
@@ -103,13 +121,18 @@ if (z.email) result.validates = z.email().safeParse('ok@example.com').success &&
 else { const r = z.object({}).strict('custom message').safeParse({extra: true}); result.message = r.error.issues[0].message; }
 console.log(JSON.stringify(result));
 """], cwd=root))
-            assert runtime["alternate"] == "function", runtime
+            if not (runtime["alternate"] == "function"):
+                raise AssertionError(runtime)
             if version == "3.25.76":
-                assert runtime["email"] == "undefined" and runtime["message"] == "custom message", runtime
+                if not (runtime["email"] == "undefined" and runtime["message"] == "custom message"):
+                    raise AssertionError(runtime)
             else:
-                assert runtime["email"] == "function" and runtime["validates"], runtime
-            assert f"zod@{version}" in run([binary, "resolve", "-C", str(root), "--offline"], env=env)
-            assert run([binary, "docs", "schema", "--pkg", "zod", "-C", str(root), "--offline"], env=env).strip()
+                if not (runtime["email"] == "function" and runtime["validates"]):
+                    raise AssertionError(runtime)
+            if not (f"zod@{version}" in run([binary, "resolve", "-C", str(root), "--offline"], env=env)):
+                raise AssertionError
+            if not (run([binary, "docs", "schema", "--pkg", "zod", "-C", str(root), "--offline"], env=env).strip()):
+                raise AssertionError
             print(f"runtime + CLI: zod@{version} passed")
 
         next_root = Path(env.get("LOCKDOCS_NEXT_PROJECT", f"{tmp}/next14")).resolve()
@@ -117,18 +140,25 @@ console.log(JSON.stringify(result));
             next_root.mkdir()
             (next_root / "package.json").write_text('{"private":true}')
             subprocess.run(["npm", "install", "--ignore-scripts", "--no-audit", "--no-fund", "next@14.2.35", "react@18.3.1", "react-dom@18.3.1"], cwd=next_root, check=True, timeout=120)
-        assert run(["node", "-e", "console.log(typeof require('next/headers').cookies)"], cwd=next_root).strip() == "function"
+        if not (run(["node", "-e", "console.log(typeof require('next/headers').cookies)"], cwd=next_root).strip() == "function"):
+            raise AssertionError
 
         def verify_legacy_docs(answer):
-            assert answer["packages"] == ["next@14.2.35"], answer
-            assert any(h["path"] == "cookies" and h["file"] == "dist/client/components/headers.d.ts" for h in answer["hits"]), answer
+            if not (answer["packages"] == ["next@14.2.35"]):
+                raise AssertionError(answer)
+            if not (any(h["path"] == "cookies" and h["file"] == "dist/client/components/headers.d.ts" for h in answer["hits"])):
+                raise AssertionError(answer)
 
         def verify_legacy_api(answer):
-            assert answer["status"] == "exact" and answer["import"] == "next/headers", answer
-            assert answer["signature"] == "export declare function cookies(): ReadonlyRequestCookies", answer
-            assert answer["file"] == "dist/client/components/headers.d.ts", answer
+            if not (answer["status"] == "exact" and answer["import"] == "next/headers"):
+                raise AssertionError(answer)
+            if not (answer["signature"] == "export declare function cookies(): ReadonlyRequestCookies"):
+                raise AssertionError(answer)
+            if not (answer["file"] == "dist/client/components/headers.d.ts"):
+                raise AssertionError(answer)
             line = (next_root / "node_modules/next" / answer["file"]).read_text().splitlines()[answer["line"] - 1]
-            assert "cookies(): ReadonlyRequestCookies" in line, line
+            if not ("cookies(): ReadonlyRequestCookies" in line):
+                raise AssertionError(line)
 
         scoped_cases = [
             (roots[0], "zod", "How does zod/v4 email validation work?", "3.25.76", "4"),
@@ -143,7 +173,8 @@ console.log(JSON.stringify(result));
         for package, present in [("zod", False), ("zod/v4", True)]:
             answer = docs(roots[0], package, "Handling errors")
             found = any(h["kind"] == "doc" and "Handling errors" in h["path"] for h in answer["hits"])
-            assert found == present, answer
+            if not (found == present):
+                raise AssertionError(answer)
 
         for package in ["next", "next/headers"]:
             verify_legacy_docs(docs(next_root, package, "cookies"))
@@ -172,42 +203,53 @@ console.log(JSON.stringify(result));
             while True:
                 response = messages.get(timeout=120)
                 if response.get("id") == seq:
-                    assert "error" not in response, response
+                    if not ("error" not in response):
+                        raise AssertionError(response)
                     return response["result"]
         try:
             send("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "public-api-check", "version": "1"}})
             send("notifications/initialized", notify=True)
-            assert {t["name"] for t in send("tools/list")["tools"]} == {"resolve", "docs", "api"}
+            if not ({t["name"] for t in send("tools/list")["tools"]} == {"resolve", "docs", "api"}):
+                raise AssertionError
             for root, version, symbol, package in cases:
                 result = send("tools/call", {"name": "api", "arguments": {"symbol": symbol, "package": package, "root": str(root), "offline": True, "format": "json"}})
-                assert not result.get("isError"), result
+                if not (not result.get("isError")):
+                    raise AssertionError(result)
                 answer = json.loads(result["content"][0]["text"])
                 verify(answer, root, version, symbol, package)
             for root, version in zip(roots, versions):
                 result = send("tools/call", {"name": "docs", "arguments": {"query": "reject unknown keys", "package": "zod", "root": str(root), "offline": True, "format": "json", "tokens": 4000}})
-                assert not result.get("isError"), result
+                if not (not result.get("isError")):
+                    raise AssertionError(result)
                 verify_docs(json.loads(result["content"][0]["text"]), version, version[0])
             for name, args in [("resolve", {}), ("docs", {"query": "schema", "package": "zod"})]:
                 result = send("tools/call", {"name": name, "arguments": dict(args, root=str(roots[0]), offline=True)})
-                assert not result.get("isError") and result["content"], result
+                if not (not result.get("isError") and result["content"]):
+                    raise AssertionError(result)
             for package in ["next", "next/headers"]:
                 result = send("tools/call", {"name": "docs", "arguments": {"query": "cookies", "package": package, "root": str(next_root), "offline": True, "format": "json", "tokens": 4000}})
-                assert not result.get("isError"), result
+                if not (not result.get("isError")):
+                    raise AssertionError(result)
                 verify_legacy_docs(json.loads(result["content"][0]["text"]))
             for root, package, query, version, major in scoped_cases:
                 result = send("tools/call", {"name": "docs", "arguments": {"query": query, "package": package, "root": str(root), "offline": True, "format": "json", "tokens": 4000}})
-                assert not result.get("isError"), result
+                if not (not result.get("isError")):
+                    raise AssertionError(result)
                 verify_docs(json.loads(result["content"][0]["text"]), version, major)
             result = send("tools/call", {"name": "docs", "arguments": {"query": legacy_question, "package": "next", "root": str(next_root), "offline": True, "format": "json", "tokens": 4000}})
-            assert not result.get("isError"), result
+            if not (not result.get("isError")):
+                raise AssertionError(result)
             verify_legacy_docs(json.loads(result["content"][0]["text"]))
             for package, present in [("zod", False), ("zod/v4", True)]:
                 result = send("tools/call", {"name": "docs", "arguments": {"query": "Handling errors", "package": package, "root": str(roots[0]), "offline": True, "format": "json", "tokens": 4000}})
-                assert not result.get("isError"), result
+                if not (not result.get("isError")):
+                    raise AssertionError(result)
                 answer = json.loads(result["content"][0]["text"])
-                assert any(h["kind"] == "doc" and "Handling errors" in h["path"] for h in answer["hits"]) == present, answer
+                if not (any(h["kind"] == "doc" and "Handling errors" in h["path"] for h in answer["hits"]) == present):
+                    raise AssertionError(answer)
             result = send("tools/call", {"name": "api", "arguments": {"symbol": "cookies", "package": "next/headers", "root": str(next_root), "offline": True, "format": "json"}})
-            assert not result.get("isError"), result
+            if not (not result.get("isError")):
+                raise AssertionError(result)
             verify_legacy_api(json.loads(result["content"][0]["text"]))
             print("MCP: exactly three tools; offline resolve/docs/api and all public API cases passed")
         finally:

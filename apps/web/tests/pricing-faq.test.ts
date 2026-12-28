@@ -30,7 +30,8 @@ for (const { locale, path, price, expected } of cases) {
     assert.equal(schema["@context"], "https://schema.org");
     assert.equal(schema["@type"], "FAQPage");
     assert.equal(schema["@id"], origin + path + "#faq");
-    assert.equal(schema.mainEntity.length, 6);
+    assert.equal(schema.mainEntity.length, expected.length);
+    assert.equal(schema.inLanguage, locale);
     for (const [index, [question, answerExcerpt]] of expected.entries()) {
       const entity = schema.mainEntity[index];
       assert.equal(entity["@type"], "Question");
@@ -40,3 +41,14 @@ for (const { locale, path, price, expected } of cases) {
     }
   });
 }
+
+test("upgrade proof links keep campaign attribution and the localized preview", () => {
+  const links = pricingFaq("zh-TW", "HK$938", href => `/campaign?to=${encodeURIComponent(href)}`)
+    .flatMap(item => "links" in item ? item.links ?? [] : []);
+  assert.deepEqual(links.map(link => link.href), [
+    "/campaign?to=%2Fzh-TW%2Fplayground%23upgrade",
+    "/campaign?to=%2Fpro%23upgrade-report",
+    "/dashboard",
+    "/legal/terms",
+  ]);
+});

@@ -6,6 +6,9 @@
 pub mod bm25;
 pub mod budget_kernel;
 pub mod cache;
+mod digest;
+#[doc(hidden)]
+pub use digest::sha256;
 pub mod semantic;
 // Preserve the public module names without retaining local implementations.
 pub use semantic as embed;

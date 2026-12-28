@@ -32,22 +32,18 @@ test("upgrade switches allow only the four bundled example IDs and no lockfile f
   }
 });
 
-test("editorial Pro clicks allow only named surfaces, not paywall impressions", () => {
-  for (const entry_surface of ["context7_alternative", "guide_cursor_claude_code"]) {
+test("editorial and pricing proof clicks accept named surfaces only, never paywall impressions", () => {
+  for (const entry_surface of [
+    "context7_alternative", "guide_cursor_claude_code", "pricing_proof_upgrade_report", "pricing_proof_private_sources",
+  ]) {
     assert.deepEqual(behavioralParams("pro_cta_clicked", {
-      entry_surface, gclid: "TEST999", email: "fixture@example.test",
+      entry_surface, gclid: "TEST999", email: "fixture@example.test", href: "/pro?token=private",
     }), { entry_surface });
     assert.equal(behavioralParams("paywall_view", { entry_surface }), null);
   }
-  assert.equal(behavioralParams("pro_cta_clicked", { entry_surface: "guide_cursor_claude_code_unknown" }), null);
-});
-
-test("pricing proof clicks allow exactly the two named targets, not URLs or paywall impressions", () => {
-  for (const entry_surface of ["pricing_proof_upgrade_report", "pricing_proof_private_sources"]) {
-    assert.deepEqual(behavioralParams("pro_cta_clicked", { entry_surface, href: "/pro?token=private" }), { entry_surface });
-    assert.equal(behavioralParams("paywall_view", { entry_surface }), null);
+  for (const entry_surface of ["guide_cursor_claude_code_unknown", "/pro#private-sources"]) {
+    assert.equal(behavioralParams("pro_cta_clicked", { entry_surface }), null);
   }
-  assert.equal(behavioralParams("pro_cta_clicked", { entry_surface: "/pro#private-sources" }), null);
 });
 
 test("only allowlisted article surfaces can report Pro clicks, not paywall impressions", () => {

@@ -525,7 +525,7 @@ authTest("Signal captures a permitted campaign before sign-in and submits it aft
     firstSeenAt: { gclid: expect.any(Number) },
   });
   await expect.poll(() => auth.bindings).toEqual([{
-    checkout_session_id: "checkout_fixture",
+    checkout_session_id: "chk-browser-fixture",
     consent: { analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" },
     gclid: "fixture-click", gclid_first_seen_at: expect.any(Number),
     page_location: "https://lockdocs.sylphx.com/pricing?utm_source=docs",
@@ -536,7 +536,7 @@ authTest("Signal captures a permitted campaign before sign-in and submits it aft
   await settings(page).getByRole("button", { name: "Reject optional" }).click();
   await page.getByRole("button", { name: "Continue to secure checkout" }).click();
   await expect.poll(() => auth.bindings.at(-1)).toEqual({
-    checkout_session_id: "checkout_fixture",
+    checkout_session_id: "chk-browser-fixture",
     consent: { analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", meta_capi: "denied" },
     gpc: true,
   });

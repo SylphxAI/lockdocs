@@ -33,24 +33,29 @@ impl Lockdocs {
     /// still carrying `pro_required`. If the preview cannot be computed (target
     /// files not available, unknown package) the reason is appended to the plain
     /// Pro answer.
-    fn preview(&self, name: &str, args: &Value, call: &Call, required: &licence::ProRequired) -> CallToolResult {
-        let mut result = licence::required_result(required);
+    fn preview(&self, name: &str, args: &Value, call: &Call, mut required: licence::ProRequired) -> CallToolResult {
         match self
             .root(args, call)
             .and_then(|root| tools::call_checked(&self.ws, &self.opts, name, args, &root).result)
         {
             Ok(answer) => {
-                let p = preview::build(&answer.json, required);
+                required.url.push_str("?entry_surface=mcp_upgrade_preview");
+                let mut result = licence::required_result(&required);
+                let p = preview::build(&answer.json, &required);
                 let body = if args.get("format").and_then(|v| v.as_str()) == Some("json") {
                     serde_json::to_string_pretty(&p.json).unwrap_or_default()
                 } else {
                     p.text
                 };
                 result.content = vec![ContentBlock::text(body)];
+                result
             }
-            Err(e) => result.content = vec![ContentBlock::text(format!("{required}\nPreview unavailable: {e}"))],
+            Err(e) => {
+                let mut result = licence::required_result(&required);
+                result.content = vec![ContentBlock::text(format!("{required}\nPreview unavailable: {e}"))];
+                result
+            }
         }
-        result
     }
 
     /// Free calls go straight through `call`. The Pro upgrade report (`docs` with
@@ -64,7 +69,7 @@ impl Lockdocs {
         if tools::is_upgrade(name, args) {
             match pro::require(&self.policy, pro::UPGRADE_REPORT) {
                 Ok(licence) => note = pro::renewal_note(&self.policy, &licence),
-                Err(required) => return self.preview(name, args, call, &required),
+                Err(required) => return self.preview(name, args, call, required),
             }
         }
         let grant = pro::require(&self.policy, pro::PRIVATE_SOURCES);

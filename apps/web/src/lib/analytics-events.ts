@@ -27,9 +27,14 @@ export function articleSurface(path: string): ArticleSurface | undefined {
 export const proPrice = catalogue.spec.products[0].prices[0];
 export const billingCurrencies = Object.keys(proPrice.unit_amounts) as (keyof typeof proPrice.unit_amounts)[];
 export const pricingCheckoutSurface = "pricing";
-export const checkoutEntrySurfaces = [
-  pricingCheckoutSurface, ...proSurfaces, "context7_alternative", "guide_cursor_claude_code", ...Object.values(articleSurfaces),
+export const previewSurfaces = ["cli_upgrade_preview", "mcp_upgrade_preview"] as const;
+export function previewSurface(value: unknown) {
+  return previewSurfaces.find(surface => surface === value);
+}
+const webCtaSurfaces = [
+  ...proSurfaces, "context7_alternative", "guide_cursor_claude_code", ...Object.values(articleSurfaces),
 ] as const;
+export const checkoutEntrySurfaces = [pricingCheckoutSurface, ...previewSurfaces, ...webCtaSurfaces] as const;
 export type CheckoutSurface = (typeof checkoutEntrySurfaces)[number];
 
 export function knownCheckoutSurface(value: unknown): CheckoutSurface | undefined {
@@ -54,7 +59,7 @@ const eventFields = {
     command_kind: ["npx", "uvx", "pip", "mcp_config", "code", "cli"],
   },
   paywall_view: entrySurface,
-  pro_cta_clicked: { entry_surface: [...checkoutEntrySurfaces.filter(surface => surface !== pricingCheckoutSurface),
+  pro_cta_clicked: { entry_surface: [...webCtaSurfaces,
     "pricing_proof_upgrade_report", "pricing_proof_private_sources"] },
   pricing_buy_clicked: { entry_surface: checkoutEntrySurfaces, currency: billingCurrencies, locale: locales },
   upgrade_preview_switched: { example_id: ["next", "pydantic", "zod", "react"] },

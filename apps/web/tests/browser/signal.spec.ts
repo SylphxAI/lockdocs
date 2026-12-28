@@ -1,5 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
-import { test as authTest } from "./auth-fixture";
+import { test as authTest, paidSession } from "./auth-fixture";
 import { analyticsFrame, install, settings } from "./analytics-fixture";
 
 const endpoint = "/v1/analytics/events:batch";
@@ -465,7 +465,7 @@ authTest("organic Pro CTA keeps its source and campaign through sign-in and chec
   await expect(page).toHaveURL("https://checkout.stripe.com/fixture");
   expect(auth.checkouts).toMatchObject([{ currency_code: "GBP", metadata: { entry_surface }, cancel_url: auth.origin + next }]);
   expect(rows("begin_checkout")).toHaveLength(1);
-  expect(JSON.stringify(batches.map(batch => batch.events))).not.toMatch(/private-query|reader@|usr_reader|auth_ticket|checkout_fixture/);
+  expect(JSON.stringify(batches.map(batch => batch.events))).not.toMatch(/private-query|reader@|usr_reader|auth_ticket|chk-browser-fixture/);
   await expect.poll(() => auth.signalBatches.flatMap(batch => batch.events).filter(event => event.event_name === "checkout_started")).toMatchObject([
     { event_name: "checkout_started", numeric_value: 99,
       properties: { entry_surface, plan_sku: "lockdocs_pro_seat_year", currency: "GBP" } },
@@ -626,3 +626,41 @@ base("verified citations stay separate from list copies, keep cross-page ID unde
   expect(batches.length).toBe(batchesBeforeReload);
   expect(await page.evaluate(() => localStorage.getItem("lockdocs.signal.v1.anonymous"))).toBeNull();
 });
+
+for (const entry_surface of ["cli_upgrade_preview", "mcp_upgrade_preview"]) {
+  authTest(entry_surface + " survives signup and attributes only the settled purchase", async ({ page, auth }) => {
+    await install(page, "DE");
+    const { rows } = await intercept(page, auth.origin);
+    auth.ticketSignal.is_new_user = true;
+    await page.goto(auth.origin + "/pricing?entry_surface=" + entry_surface);
+    await settings(page).getByRole("button", { name: "Analytics only" }).click();
+    await expect.poll(() => rows("pricing_view")).toMatchObject([{ properties: { entry_surface } }]);
+    await page.getByRole("link", { name: "GBP", exact: true }).click();
+    await page.getByRole("link", { name: /Get Lockdocs Pro/ }).click();
+    const next = "/pricing?currency=GBP&entry_surface=" + entry_surface;
+    await expect(page).toHaveURL(url => url.searchParams.get("next") === next);
+    await page.getByRole("link", { name: "Continue with Google" }).click();
+    await expect(page).toHaveURL(auth.origin + next);
+    await expect.poll(() => rows("sign_up")).toMatchObject([{ properties: { method: "google", entry_surface } }]);
+    await page.route("https://checkout.stripe.com/fixture", route => route.fulfill({ body: "Fixture checkout" }));
+    await page.getByRole("button", { name: "Continue to secure checkout" }).click();
+    await expect(page).toHaveURL("https://checkout.stripe.com/fixture");
+    expect(auth.checkouts).toMatchObject([{ currency_code: "GBP", metadata: { entry_surface }, cancel_url: auth.origin + next }]);
+    const properties = { entry_surface, currency: "GBP", plan_sku: "lockdocs_pro_seat_year" };
+    await expect.poll(() => rows("begin_checkout")).toMatchObject([{ properties }]);
+    const events = () => auth.signalBatches.flatMap(batch => batch.events);
+    await expect.poll(events).toMatchObject([{ event_name: "checkout_started", numeric_value: 99, properties }]);
+    const landing = auth.origin + "/dashboard?billing=return";
+    for (const paid of [false, true, true]) {
+      auth.checkoutControl.paid = paid;
+      const claim = page.waitForResponse(response => response.url().endsWith("/api/billing/purchase-conversion"));
+      await page.goto(landing + "&session_id=" + paidSession);
+      await claim;
+      await expect(page).toHaveURL(landing);
+      const purchases = events().filter(row => row.event_name === "purchase");
+      expect(new Set(purchases.map(row => row.event_id)).size).toBe(paid ? 1 : 0);
+      for (const row of purchases) expect(row).toMatchObject({ properties, numeric_value: 82.5 });
+    }
+    expect(auth.rejections).toEqual([]);
+  });
+}

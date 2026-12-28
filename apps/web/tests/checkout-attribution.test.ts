@@ -86,7 +86,7 @@ test("Money receives only a single allowlisted checkout surface", async t => {
     assert.equal(response.headers.get("location"), location);
     assert.deepEqual(checkoutMetadata.splice(0), [{ entry_surface: "pricing" }]);
   }
-  for (const surfaces of [["dashboard"], ["pricing_proof_upgrade_report"], ["pricing", "article_pro"], [""], [" Pricing "], ["pricing\n"], ["定價"],
+  for (const surfaces of [["cli_upgrade_preview", "mcp_upgrade_preview"], ["dashboard"], ["pricing_proof_upgrade_report"], ["pricing", "article_pro"], [""], [" Pricing "], ["pricing\n"], ["定價"],
     ["/pricing?gclid=private"], ["x".repeat(101)], ["pricing", "pricing"], [new File([], "pricing")]]) {
     const form = new FormData();
     form.set("currency", "GBP");
@@ -233,4 +233,16 @@ test("an organic source reaches Money metadata and stays on the checkout return 
   assert.deepEqual(cancelUrls, [back]);
   billing.url = "invalid";
   assert.equal((await start({ body })).headers.get("location"), back + "&billing=unavailable");
+});
+
+test("local preview checkout without explicit permission carries no optional credit", async t => {
+  const { start, checkoutMetadata, cancelUrls } = fixture(t);
+  for (const privacy of [{ region: "US" }, { cookies: [choice("denied")] },
+    { cookies: [choice("granted")], gpc: "1" }, { cookies: [choice("analytics_only")], blocked: true }]) {
+    const body = new URLSearchParams({ currency: "GBP", entry_surface: "cli_upgrade_preview" });
+    const response = await start({ ...privacy, body });
+    assert.equal(response.headers.get("location"), location);
+    assert.deepEqual(checkoutMetadata.pop(), { entry_surface: "pricing" });
+    assert.equal(cancelUrls.pop(), app + "/pricing?currency=GBP");
+  }
 });

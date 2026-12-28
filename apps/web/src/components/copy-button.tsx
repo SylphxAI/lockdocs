@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 import { Check, Copy } from "lucide-solid";
 import { useCookieSettings } from "@/components/cookie-settings";
 import type { EventParams } from "@/lib/analytics-events";
@@ -10,10 +10,15 @@ export function CopyButton(props: { value: string; label?: string; analytics?: E
   const [status, setStatus] = createSignal<"copied" | "failed">();
   const label = () => props.label ?? text("Copy", "複製");
 
+  let revision = 0;
+  onCleanup(() => { revision++; });
   async function copy() {
+    const current = ++revision;
+    setStatus(undefined);
     const analytics = props.analytics ?? { surface: "docs_code", command_kind: "code" };
     try { await navigator.clipboard.writeText(props.value); }
-    catch { setStatus("failed"); return; }
+    catch { if (current === revision) setStatus("failed"); return; }
+    if (current !== revision) return;
     setStatus("copied");
     trackEvent("command_copied", analytics);
   }

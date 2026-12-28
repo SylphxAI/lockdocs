@@ -69,23 +69,28 @@ def check_mcp(entry, env):
         while True:
             response = messages.get(timeout=45)
             if response.get("id") == number:
-                assert "error" not in response, response
+                if not ("error" not in response):
+                    raise AssertionError(response)
                 return response["result"]
 
     try:
         result = request(1, "initialize", {
             "protocolVersion": "2025-06-18", "capabilities": {},
             "clientInfo": {"name": "setup-check", "version": "1"}})
-        assert result["serverInfo"]["version"] == "0.7.0", result
+        if not (result["serverInfo"]["version"] == "0.7.0"):
+            raise AssertionError(result)
         proc.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
         proc.stdin.flush()
         result = request(2, "tools/list")
-        assert {t["name"] for t in result["tools"]} == {"resolve", "docs", "api"}, result
+        if not ({t["name"] for t in result["tools"]} == {"resolve", "docs", "api"}):
+            raise AssertionError(result)
         result = request(3, "tools/call", {"name": "resolve", "arguments": {}})
-        assert "zod@4.1.5" in json.dumps(result), result
+        if not ("zod@4.1.5" in json.dumps(result)):
+            raise AssertionError(result)
         result = request(4, "tools/call", {
             "name": "api", "arguments": {"symbol": "ZodObject.strict", "package": "zod", "tokens": 300}})
-        assert "v4/classic/schemas.d.ts:427" in json.dumps(result), result
+        if not ("v4/classic/schemas.d.ts:427" in json.dumps(result)):
+            raise AssertionError(result)
     finally:
         proc.terminate()
         try:
@@ -123,10 +128,12 @@ def main():
             content = (home / path).read_text()
             generated = (tomllib.loads(content) if path.endswith(".toml") else json.loads(content))[key]["lockdocs"]
             documented = snippet(text, title)
-            assert documented["command"] == "npx" and documented["args"] == ["-y", PACKAGE, "mcp"], documented
+            if not (documented["command"] == "npx" and documented["args"] == ["-y", PACKAGE, "mcp"]):
+                raise AssertionError(documented)
             # setup deliberately tracks current npm; manual examples pin the tested release.
             normalized = dict(documented, args=["-y", "@sylphx/lockdocs", "mcp"])
-            assert generated == normalized, (title, generated, normalized)
+            if not (generated == normalized):
+                raise AssertionError((title, generated, normalized))
             check_mcp(documented, env)
             print(f"PASS {title}: config, initialize, tools/list, resolve, api", flush=True)
 

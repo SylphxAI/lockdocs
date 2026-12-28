@@ -13,6 +13,7 @@ const CookieContext = createContext<{
   canReportExport: () => boolean;
   trackEvent: TrackEvent;
   beginCheckout: (form: HTMLFormElement, currency: string, surface: CheckoutSurface) => void;
+  isOpen: () => boolean;
   open: (button: HTMLButtonElement) => void;
   configured: () => boolean;
   adsReady: () => boolean;
@@ -83,7 +84,7 @@ export function CookieSettings(props: ParentProps) {
     return true;
   }
 
-  return <CookieContext.Provider value={{ ...analytics, open: showFrom, configured }}>
+  return <CookieContext.Provider value={{ ...analytics, isOpen: open, open: showFrom, configured }}>
     <CampaignPolicy.Provider value={campaignPolicy}>{props.children}</CampaignPolicy.Provider>
     <Show when={open()}>
       <CookiePanel protectedByGpc={protectedByGpc()} choose={chooseAndClose}
@@ -103,6 +104,6 @@ export function CookieSettingsButton() {
   }}>
     <For each={preservedCookieSettingsParams(route.search)}>{([name, value]) => <input type="hidden" name={name} value={value}/>}</For>
     <input type="hidden" name="cookie_settings" value="1"/>
-    <button class="footer-cookie" type="submit" aria-controls="cookie-settings">{text("Cookie settings", "Cookie 設定")}</button>
+    <button class="footer-cookie" type="submit" aria-expanded={settings.isOpen()} aria-controls={settings.isOpen() ? "cookie-settings" : undefined}>{text("Cookie settings", "Cookie 設定")}</button>
   </form>;
 }

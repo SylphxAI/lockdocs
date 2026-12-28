@@ -1,4 +1,4 @@
-.mcp-editor-picker button { min-height: 44px; }
+.mcp-editor-picker button { min-height: 48px; }
 .mcp-editor-picker [aria-pressed="true"] { color: var(--mint); }
 
 .playground-mcp { margin-top: 13px; padding-inline: 18px; }
@@ -18,9 +18,9 @@
 .playground-mcp .segmented { margin: 0; }
 .playground-mcp .editorial-code { min-width: 0; margin: 0; background: var(--canvas); }
 .playground-mcp .editorial-code figcaption { background: var(--raised); border-radius: 7px 7px 0 0; }
-.playground-mcp .editorial-code .copy-button { width: 44px; height: 44px; }
+.playground-mcp .editorial-code .copy-button { width: 48px; height: 48px; }
 .playground-mcp .editorial-code figcaption span { overflow-wrap: anywhere; }
 .playground-mcp .editorial-code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.mcp-guide-link { display: inline-flex; align-items: center; gap: 4px; justify-self: start; color: var(--dim); font-size: 13px; }
+.mcp-guide-link { min-height: 48px; display: inline-flex; align-items: center; gap: 4px; justify-self: start; color: var(--dim); font-size: 13px; }
 .mcp-guide-link:hover { color: var(--ink); text-decoration: underline; }
 .mcp-guide-link svg { flex: none; }

@@ -45,10 +45,10 @@ fn similarity(a: &str, b: &str) -> f32 {
 pub fn diff(old: &[Entry], new: &[Entry]) -> Vec<Diff> {
     let new_by_path: HashMap<&str, &Entry> = new.iter().filter(|e| is_api(e)).map(|e| (e.path.as_str(), e)).collect();
     let old_paths: HashSet<&str> = old.iter().filter(|e| is_api(e)).map(|e| e.path.as_str()).collect();
-    let mut added: Vec<&Entry> = new
-        .iter()
-        .filter(|e| is_api(e) && e.alias_of.is_none() && !old_paths.contains(e.path.as_str()))
-        .collect();
+    let mut added: HashMap<_, Vec<_>> = HashMap::new();
+    for e in new.iter().filter(|e| is_api(e) && e.alias_of.is_none() && !old_paths.contains(e.path.as_str())) {
+        added.entry((e.kind, parent(&e.path))).or_default().push(e);
+    }
     let mut out = Vec::new();
     let mut seen = HashSet::new();
     for o in old.iter().filter(|e| is_api(e)) {
@@ -73,10 +73,10 @@ pub fn diff(old: &[Entry], new: &[Entry]) -> Vec<Diff> {
             }
             None => {
                 // Best rename candidate: same kind and parent, equal signature shape or similar docs.
-                let best = added
+                let candidates = added.entry((o.kind, parent(&o.path))).or_default();
+                let best = candidates
                     .iter()
                     .enumerate()
-                    .filter(|(_, a)| a.kind == o.kind && parent(&a.path) == parent(&o.path))
                     .map(|(i, a)| {
                         let score = if !o.sig.is_empty() && shape(o) == shape(a) {
                             1.0
@@ -89,7 +89,7 @@ pub fn diff(old: &[Entry], new: &[Entry]) -> Vec<Diff> {
                     .max_by(|x, y| x.1.total_cmp(&y.1));
                 match best {
                     Some((i, _)) => {
-                        let n = added.remove(i);
+                        let n = candidates.remove(i);
                         out.push(Diff {
                             change: Change::Renamed,
                             old: o.clone(),

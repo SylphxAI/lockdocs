@@ -8,7 +8,7 @@ fn wr(a: &mut [u64], i: u64, v: u64) { if i < a.len() { a[i] = v; } }
 
 fn rotr32(x: u64, n: u64) -> u64 {
     let v = x & 4294967295;
-    ((v >> n) | (v << (32 - n))) & 4294967295
+    ((v >> (n & 31)) | (v << ((32 - n) & 31))) & 4294967295
 }
 
 // Myers O((N+M)D) shortest-edit-script distance over token/line-hash slices (max D=64).
@@ -47,6 +47,7 @@ pub fn sx_diff_edit_dist(a: &[u64], na: u64, b: &[u64], nb: u64, vbuf: &mut [u64
 }
 
 pub fn sx_diff_lcs_len(a: &[u64], na: u64, b: &[u64], nb: u64, vbuf: &mut [u64]) -> u64 {
+    if na > a.len() || nb > b.len() || vbuf.len() < 132 { return 0; }
     let d = sx_diff_edit_dist(a, na, b, nb, vbuf);
     if d > na + nb { return 0; }
     (na + nb - d) >> 1
@@ -95,6 +96,7 @@ pub fn sx_redact_verify(doc_len: u64, req: &[u64], n_req: u64, app: &[u64], n_ap
 // Pure-Silex helper: FIPS 180-4 SHA-256 of 16 BE u32 words at work[64..80] -> work[136..144].
 // `iv_k`: 8 IV words + 64 K words = 72 words. `work`: >= 144 words.
 fn sha256_pair_work(iv_k: &[u64], work: &mut [u64]) {
+    if iv_k.len() < 72 || work.len() < 144 { return; }
     let mut i: u64 = 0;
     while i < 8 { wr(work, 136 + i, rd(iv_k, i)); i = i + 1; }
     let mut t: u64 = 0;
@@ -168,7 +170,7 @@ pub fn sx_merkle_verify(leaf8: &[u64], sibs: &[u64], side_mask: u64, depth: u64,
     while i < 8 { wr(work, 120 + i, rd(leaf8, i)); i = i + 1; }
     let mut d: u64 = 0;
     while d < depth {
-        let sib_left = ((side_mask >> d) & 1) != 0;
+        let sib_left = ((side_mask >> (d & 31)) & 1) != 0;
         let sb = d << 3;
         i = 0;
         while i < 8 {

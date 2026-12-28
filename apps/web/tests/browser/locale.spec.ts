@@ -2,8 +2,13 @@ import { expect, test } from "@playwright/test";
 
 const origin = "https://lockdocs.sylphx.com";
 const pairs = new Map([["/", "/zh-TW"], ["/docs", "/zh-TW/docs"], ["/playground", "/zh-TW/playground"], ["/pricing", "/zh-TW/pricing"]]);
-const alternateLinks = (head: string) => [...head.matchAll(/<link[^>]* rel="alternate" hreflang="([^"]+)" href="([^"]+)"[^>]*>/g)].map(([, lang, url]) => [lang, url]);
-const canonicalLinks = (head: string) => [...head.matchAll(/<link[^>]* rel="canonical" href="([^"]+)"[^>]*>/g)].map(([, url]) => url);
+// Attribute order varies by SSR renderer. Keep every link, including incomplete
+// and duplicate entries, so malformed output still fails the exact list checks.
+const links = (head: string, rel: string) => [...head.matchAll(/<link\b[^>]*>/g)]
+  .map(([tag]) => Object.fromEntries([...tag.matchAll(/\s([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value])))
+  .filter(link => link.rel === rel);
+const alternateLinks = (head: string) => links(head, "alternate").map(link => [link.hreflang, link.href]);
+const canonicalLinks = (head: string) => links(head, "canonical").map(link => link.href);
 
 test("SSR head contains reciprocal alternatives, a self-canonical and the default fallback", async ({ request }) => {
   for (const [english, chinese] of pairs) {

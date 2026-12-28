@@ -1,4 +1,4 @@
-import { canonicalOrigin } from "./indexing";
+import { buildHreflangs, resolveLocalePath } from "@sylphx/solid-web/locale";
 
 export const defaultLocale = "en";
 export const languages = {
@@ -18,7 +18,7 @@ const pages = ["/", "/docs", "/playground", "/pricing"];
 const routes = new Map<string, { locale: Locale; base: string }>();
 for (const locale of locales) {
   for (const base of pages) {
-    const path = locale === defaultLocale ? base : "/" + locale + (base === "/" ? "" : base);
+    const path = resolveLocalePath(base, locale);
     routes.set(path, { locale, base });
   }
 }
@@ -37,16 +37,9 @@ export function localizedPath(pathname: string, locale: Locale) {
   const path = pagePath(pathname);
   const route = routes.get(path);
   if (!route) return path;
-  return locale === defaultLocale ? route.base : "/" + locale + (route.base === "/" ? "" : route.base);
+  return resolveLocalePath(route.base, locale);
 }
-export function pageLinks(pathname: string) {
+export function pageAlternates(pathname: string) {
   const english = localizedPath(pathname, defaultLocale);
-  const available: Locale[] = pages.includes(english) ? locales : [defaultLocale];
-  return {
-    canonical: canonicalOrigin + pagePath(pathname),
-    alternates: [
-      ...available.map(locale => ({ locale, href: canonicalOrigin + localizedPath(english, locale) })),
-      { locale: "x-default", href: canonicalOrigin + english },
-    ],
-  };
+  return buildHreflangs(english, pages.includes(english) ? locales : [defaultLocale]);
 }

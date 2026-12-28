@@ -40,7 +40,7 @@ pub(in crate::query) fn identifiers(q: &str) -> Vec<String> {
 /// searched packages ("run code *after* the response" in Next.js, which
 /// exports `after`). They count as identifiers.
 pub(in crate::query) fn api_words(ready: &[ReadyPkg], refs: &[(usize, usize)], q: &str) -> Vec<String> {
-    let words: HashSet<String> = q
+    let mut words: HashSet<String> = q
         .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
         .filter(|w| w.len() >= 4)
         .map(|w| w.to_ascii_lowercase())
@@ -55,7 +55,7 @@ pub(in crate::query) fn api_words(ready: &[ReadyPkg], refs: &[(usize, usize)], q
             && !e.legacy
             && e.path.matches(['.', ':']).count() <= 2;
         let n = e.name.trim_end_matches('!').to_ascii_lowercase();
-        if top && words.contains(&n) && !out.contains(&n) {
+        if top && words.remove(&n) {
             out.push(n);
         }
     }

@@ -4,8 +4,8 @@ Run from the repo root:
 
 ```sh
 cd apps/web
-npm ci
-npm run dev
+bun install --frozen-lockfile --ignore-scripts
+bun run dev
 ```
 
 The container build context is the repository root. The documentation is generated from the technical Markdown in `docs/` at build time. The catalogue is read from the same source as the existing Money workflow. The app doesn't provision catalogue items, mutate Access, configure a domain, or alter GitHub Pages.

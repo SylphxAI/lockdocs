@@ -1,7 +1,7 @@
 use super::CallSite;
 use crate::extract::{Entry, Kind};
 use crate::{norm_name, Eco};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 const SKIP_DIRS: &[&str] = &[
@@ -78,20 +78,11 @@ fn is_ident(c: char) -> bool {
 
 /// Does `line` use `name` as a whole identifier (members must follow `.` or `::`)?
 pub(super) fn mentions(line: &str, name: &str, member: bool) -> bool {
-    let mut from = 0;
-    while let Some(i) = line[from..].find(name) {
-        let s = from + i;
-        let e = s + name.len();
-        let before = line[..s].chars().next_back();
-        let after = line[e..].chars().next();
-        let bounded = !before.is_some_and(is_ident) && !after.is_some_and(is_ident);
-        let member_ok = !member || line[..s].ends_with('.') || line[..s].ends_with("::");
-        if bounded && member_ok {
-            return true;
-        }
-        from = e;
-    }
-    false
+    line.match_indices(name).any(|(s, _)| {
+        !line[..s].chars().next_back().is_some_and(is_ident)
+            && !line[s + name.len()..].chars().next().is_some_and(is_ident)
+            && (!member || line[..s].ends_with('.') || line[..s].ends_with("::"))
+    })
 }
 
 /// Call sites per old symbol path, found by a textual scan of the project's
@@ -102,6 +93,11 @@ pub fn call_sites(root: &Path, eco: Eco, package: &str, symbols: &[&Entry]) -> H
     walk(root, extensions(eco), &mut files);
     let marks = markers(eco, package);
     let mut found: HashMap<String, Vec<CallSite>> = HashMap::new();
+    let mut by_name: HashMap<&str, Vec<&Entry>> = HashMap::new();
+    let (plain, compound): (Vec<_>, Vec<_>) = symbols.iter().copied().partition(|s| s.name.chars().all(is_ident));
+    for s in plain {
+        by_name.entry(&s.name).or_default().push(s);
+    }
     for f in files {
         let Ok(text) = std::fs::read_to_string(&f) else { continue };
         if !marks.iter().any(|m| text.contains(m.as_str())) {
@@ -109,8 +105,9 @@ pub fn call_sites(root: &Path, eco: Eco, package: &str, symbols: &[&Entry]) -> H
         }
         let rel = f.strip_prefix(root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
         for (i, line) in text.lines().enumerate() {
-            for s in symbols {
-                if s.name.is_empty() || !mentions(line, &s.name, s.kind == Kind::Method || s.kind == Kind::Field) {
+            let words: HashSet<_> = line.split(|c| !is_ident(c)).filter(|w| by_name.contains_key(w) && !w.is_empty()).collect();
+            for s in words.iter().flat_map(|w| &by_name[w]).chain(&compound) {
+                if !mentions(line, &s.name, matches!(s.kind, Kind::Method | Kind::Field)) {
                     continue;
                 }
                 let v = found.entry(s.path.clone()).or_default();

@@ -162,7 +162,8 @@ body:has(.cookie-panel) .pricing-section .check-list{margin-block:10px;gap:4px}
 .regional .plan-grid{margin-block:2rem}
 @media(max-width:900px){.header-tools{gap:8px}.locale-picker{max-width:74px}.header-inner{column-gap:12px}}
 @media(max-width:660px){.header-tools .repo-link{display:none}.header-tools{gap:6px}.locale-picker{max-width:64px}.header-inner{column-gap:4px}.main-nav{gap:14px}}
-@media(max-width:390px){
+@media(max-width:390px){.header-tools .account-link{padding-inline:6px;gap:4px}.header-inner .wordmark{font-size:17px}}
+@media(max-width:359px){
   .header-inner{grid-template-columns:minmax(0,1fr)}
   .header-tools{grid-column:1;grid-row:2;margin-left:0;justify-content:space-between;flex-wrap:wrap}
   .main-nav{grid-row:3;flex-wrap:wrap}

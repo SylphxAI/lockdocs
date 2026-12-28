@@ -1,5 +1,9 @@
+import { robotsResponse } from "@sylphx/solid-web/crawl";
 import type { APIEvent } from "@solidjs/start/server";
 import { allowIndexing, canonicalOrigin } from "@/lib/indexing";
 export function GET({request}: APIEvent) {
-  return new Response(allowIndexing(request.headers) ? "User-agent: *\nAllow: /\nSitemap: " + canonicalOrigin + "/sitemap.xml\n" : "User-agent: *\nDisallow: /\n", { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  return robotsResponse(allowIndexing(request.headers)
+    ? { rules: [{ userAgent: "*", allow: "/" }], sitemap: `${canonicalOrigin}/sitemap.xml` }
+    : { rules: [{ userAgent: "*", disallow: "/" }] },
+    { headers: { "Cache-Control": "no-store" } });
 }

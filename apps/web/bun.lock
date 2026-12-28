@@ -19,7 +19,7 @@
         "rehype-slug": "6.0.0",
         "remark-gfm": "4.0.1",
         "smol-toml": "1.9.1",
-        "@sylphx/solid-web": "0.5.0",
+        "@sylphx/solid-web": "0.6.0",
         "solid-js": "1.9.20",
         "solid-markdown": "2.1.1",
         "unist-util-visit": "5.1.0",
@@ -657,7 +657,7 @@
 
     "smol-toml": ["smol-toml@1.9.1", "", {}, "sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ=="],
 
-    "@sylphx/solid-web": ["@sylphx/solid-web@0.5.0", "", { "peerDependencies": { "solid-js": "~1.9.0" } }, "sha512-okmO9xG71tbk1AkdkOgD4dS6o0M1CDh3dD1rgM+WmmxyCwwocuGwjur9BaSvYM/SxS1Iv4AuKgPeiV/TRIQ5+A=="],
+    "@sylphx/solid-web": ["@sylphx/solid-web@0.6.0", "", { "peerDependencies": { "solid-js": "~1.9.0" } }, "sha512-wk65hpUSvvDn+eikC6TZSW/cQZGhhddbDHRvebVH5KHQP1e+mA7Pf5id7qIVPtRXZhADRHGGmt5TJO1DIwN7vQ=="],
 
     "solid-js": ["solid-js@1.9.20", "", { "dependencies": { "csstype": "^3.1.0", "seroval": "~1.6.11", "seroval-plugins": "~1.6.8" } }, "sha512-7zEbPxRU5/hHX8O/rYtQ34p/wq44w09gv0u4+myOW5Ode8unKhoG5FbcGlqRXKqqDuDW9yOJ1OXoHgUUl/1f3Q=="],
 

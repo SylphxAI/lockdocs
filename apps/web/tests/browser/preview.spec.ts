@@ -224,10 +224,10 @@ test("preview host is noindexed and missing bindings fail closed", async ({ requ
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
   const conflict = { ...liveHeaders, "X-Forwarded-Host": "preview.lockdocs.sylphx.app:443" };
   expect((await request.get("/api/health", { headers: conflict })).headers()["x-robots-tag"]).toBe("noindex, nofollow");
-  for (const [headers, rule] of [[liveHeaders, "Allow: /\nSitemap: https://lockdocs.sylphx.com/sitemap.xml"], [conflict, "Disallow: /"]] as const) {
+  for (const [headers, rule] of [[liveHeaders, "Allow: /\n\nSitemap: https://lockdocs.sylphx.com/sitemap.xml"], [conflict, "Disallow: /"]] as const) {
     const robots = await request.get("/robots.txt", { headers });
     expect(robots.status()).toBe(200);
-    expect(await robots.text()).toBe(`User-agent: *
+    expect(await robots.text()).toBe(`User-Agent: *
 ${rule}
 `);
   }

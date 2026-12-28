@@ -83,6 +83,19 @@ example@^2.0.0:
 `), [["@scope/core@7.24.0", "npm", "release"], ["example@2.4.1", "npm", "git"]]);
 });
 
+test("Yarn aliases cite the registry package rather than the import name", () => {
+  assert.deepEqual(pins("yarn.lock", `# yarn lockfile v1
+"react@npm:@types/react":
+  version "18.3.1"
+"@local/hooks@npm:react@^17":
+  version "17.0.2"
+`), [["@types/react@18.3.1", "npm", "release"], ["react@17.0.2", "npm", "release"]]);
+  assert.deepEqual(pins("yarn.lock", `"schema@npm:^4.0.0":
+  version: 4.6.7
+  resolution: "zod@npm:4.6.7"
+`), [["zod@4.6.7", "npm", "release"]]);
+});
+
 test("Yarn Berry skips metadata, source-only workspace entries, and broken stanzas", () => {
   assert.deepEqual(pins("yarn.lock", `__metadata:
   version: 8

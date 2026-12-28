@@ -52,6 +52,7 @@ export function readYarn(input: string, add: AddPin) {
   const isGit = (ref: string) => /git\+|git:\/\/|git@|github:|\.git(?:[#?]|$)/.test(ref);
   const unquote = (value: string) => value.trim().replace(/^"|"$/g, "");
   const isLocal = /^(?:workspace|file|link|portal):/;
+  const classic = /^# yarn lockfile v1\s*$/m.test(input);
   const seen = new Set<string>();
   let names = new Set<string>();
   let version = "";
@@ -78,7 +79,10 @@ export function readYarn(input: string, add: AddPin) {
       for (const selector of descriptors.split(", ")) {
         const pin = splitSelector(unquote(selector));
         if (pin && !isLocal.test(pin[1])) {
-          names.add(pin[0]);
+          // Classic npm: aliases may omit the target's range. In Berry,
+          // npm: by itself prefixes ordinary ranges, not just aliases.
+          const target = pin[1].startsWith("npm:") ? pin[1].slice(4) : "";
+          names.add(splitSelector(target)?.[0] ?? (classic && target ? target : pin[0]));
           git ||= isGit(pin[1]);
         }
       }
@@ -88,8 +92,10 @@ export function readYarn(input: string, add: AddPin) {
       const ref = unquote(field[2]);
       if (field[1] === "version") version ||= ref;
       else {
-        const locator = field[1] === "resolution" ? splitSelector(ref)?.[1] ?? ref : ref;
+        const resolution = field[1] === "resolution" ? splitSelector(ref) : undefined;
+        const locator = resolution?.[1] ?? ref;
         if (isLocal.test(locator)) names.clear();
+        else if (resolution && locator.startsWith("npm:")) names = new Set([resolution[0]]);
         else git ||= isGit(locator);
       }
     }

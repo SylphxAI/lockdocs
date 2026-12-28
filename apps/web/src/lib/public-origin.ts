@@ -3,7 +3,7 @@ import {
   lgPublicOriginVerdict,
   lgSchemeHttpOrHttps,
   lgTargetOriginOk,
-} from "./lockdocs-guards.generated";
+} from "./lockdocs-guards";
 
 const authorityPattern = /^[a-zA-Z0-9.-]+(?::[0-9]{1,5})?$/;
 

@@ -1,5 +1,5 @@
 import type { SignalConsent } from "@sylphx/sdk/signal";
-import { ldmAdsConsentOk, ldmIsGoogleAdsId, ldmIsToken } from "./lockdocs-media-guards.generated";
+import { ldmAdsConsentOk, ldmIsGoogleAdsId, ldmIsToken } from "./lockdocs-media-guards";
 
 export function validGoogleAdsId(id: unknown): id is string {
   return typeof id === "string" && ldmIsGoogleAdsId(id);

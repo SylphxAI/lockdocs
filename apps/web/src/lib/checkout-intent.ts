@@ -5,7 +5,7 @@ import {
   lsIntentHexLenOk,
   lsRetryCookieMaxAgeSec,
   lsRetryCookieOk,
-} from "./lockdocs-session.generated";
+} from "./lockdocs-session";
 
 /** The browser mints one ID per checkout attempt. Money's create replays per ID, so a resubmit can't open a second session. */
 export const checkoutIntentField = "checkout_intent";

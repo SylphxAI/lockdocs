@@ -1,5 +1,5 @@
 import { detectLockfileFormat, type Format } from "./lockfile-formats";
-import { ldmPreviewSizeOk } from "./lockdocs-media-guards.generated";
+import { ldmPreviewSizeOk } from "./lockdocs-media-guards";
 
 export const previewLimit = 400_000;
 export const offlineCommand = "npx -y @sylphx/lockdocs --offline";

@@ -5,7 +5,7 @@ import {
   lgGrantExpOk,
   lgGrantLenOk,
   lgGrantTtlMs,
-} from "./lockdocs-guards.generated";
+} from "./lockdocs-guards";
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 
 const nonceLength = 12;

@@ -1,4 +1,4 @@
-import { lmHttpsOriginShapeOk } from "./lockdocs-money.generated";
+import { lmHttpsOriginShapeOk } from "./lockdocs-money";
 
 export function httpsOrigin(value: string | undefined): string | null {
   if (!value || !lmHttpsOriginShapeOk(value)) return null;

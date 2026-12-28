@@ -1,4 +1,4 @@
-import { lgConsentPortOk } from "./lockdocs-guards.generated";
+import { lgConsentPortOk } from "./lockdocs-guards";
 
 export type Consent = Readonly<{ port: number; state: string; challenge: string }>;
 

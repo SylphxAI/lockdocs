@@ -5,7 +5,7 @@ import {
   lsCliPortOk,
   lsPricingQueryCountOk,
   lsSingleCandidateOk,
-} from "./lockdocs-session.generated";
+} from "./lockdocs-session";
 
 export function signInLocale(search: string): Locale {
   const params = new URLSearchParams(search);

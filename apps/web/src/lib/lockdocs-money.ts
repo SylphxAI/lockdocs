@@ -1,6 +1,5 @@
-// Generated from sx/lockdocs_money/lockdocs_money.sx — do not edit by hand.
-// CSP-safe exact TypeScript projection (zero dependencies, zero runtime wasm eval).
-// Verify: python3 sx/lockdocs_money/generate.py --check
+// CSP-safe projection of sx/lockdocs_money/lockdocs_money.sx.
+// Checked against the compiled kernel in tests/silex-projections.test.ts.
 
 export function lmParentSegByteOk(b: number): boolean {
   return (

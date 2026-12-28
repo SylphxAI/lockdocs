@@ -1,5 +1,5 @@
-// Generated from sx/lockdocs_media_guards/lockdocs_media_guards.sx — do not edit by hand.
-// Verify: python3 sx/lockdocs_media_guards/generate.py --check
+// CSP-safe projection of sx/lockdocs_media_guards/lockdocs_media_guards.sx.
+// Checked against the compiled kernel in tests/silex-projections.test.ts.
 
 export function ldmPreviewSizeOk(size: number): boolean {
   return size <= 400000;

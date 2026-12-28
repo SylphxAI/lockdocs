@@ -16,7 +16,7 @@ import { knownCheckoutSurface, pricingCheckoutSurface, proPrice, type CheckoutSu
 import { pricingPath, signInHref } from "./auth-entry";
 import { currencyCodePattern, liveCheckoutSessionId } from "./google-ads";
 import { checkoutIntent, checkoutIntentField, checkoutRetryCookie, mintCheckoutIntent, parseRetryCookie, retryCookieMaxAge, serializeRetryCookie } from "./checkout-intent";
-import { lmCurrencyDecDiv, lmEntitlementStatus, lmIsMoneyParent, lmIsParentSegment, lmPageTokenLenOk, lmSeatsValid, lmTermsLenOk, lmTokenLenOk } from "./lockdocs-money.generated";
+import { lmCurrencyDecDiv, lmEntitlementStatus, lmIsMoneyParent, lmIsParentSegment, lmPageTokenLenOk, lmSeatsValid, lmTermsLenOk, lmTokenLenOk } from "./lockdocs-money";
 
 const feature = "lockdocs_pro_seat_year";
 const product = catalogue.spec.products.find((item) => item.key === feature);

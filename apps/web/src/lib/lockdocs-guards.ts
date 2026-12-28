@@ -1,5 +1,5 @@
-// Generated from sx/lockdocs_guards/lockdocs_guards.sx — do not edit manually.
-// Verified with silexc-v12 (x86_64/wasm32/aarch64, tv=10/10 structural=0) and zero-Rust stage2.elf.
+// CSP-safe projection of sx/lockdocs_guards/lockdocs_guards.sx.
+// Checked against the compiled kernel in tests/silex-projections.test.ts.
 
 export function lgGrantTtlMs(): number {
   return 90000;

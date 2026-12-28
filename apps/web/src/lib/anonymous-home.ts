@@ -1,7 +1,6 @@
-import { anonymousDocument } from "@sylphx/solid-web/http";
-
 // Only the bare landing page is independent of locale, attribution and identity.
 export const publicPaths = new Set(["/"]);
-export function anonymousHome(request: Request) {
-  return anonymousDocument(request, publicPaths);
+// Render a fixed shell even when the cache helper rejects a private request.
+export function neutralHome(url: URL) {
+  return publicPaths.has(url.pathname) && !url.search;
 }

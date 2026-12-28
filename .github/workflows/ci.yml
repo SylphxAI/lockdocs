@@ -331,14 +331,20 @@ jobs:
             | jq -es '([.[] | select(.id == 1) | .result.serverInfo.name] == ["lockdocs"]) and ([.[] | select(.id == 2) | .result.tools[].name] | sort == ["api", "docs", "resolve"])'
 
   e2e-run-store:
-    name: e2e-run-store (${{ matrix.lane }})
+    name: e2e-run-store (${{ matrix.lane }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     needs: [static-and-policy]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        lane: [browser, benchmark, demo]
+        include:
+          - { lane: browser, shard: 1 }
+          - { lane: browser, shard: 2 }
+          - { lane: browser, shard: 3 }
+          - { lane: browser, shard: 4 }
+          - { lane: benchmark }
+          - { lane: demo }
     permissions:
       contents: read
       id-token: write
@@ -368,7 +374,7 @@ jobs:
           bun install --frozen-lockfile
           bun run build
           bunx --no-install playwright install --with-deps --only-shell chromium
-          bun run test:browser
+          bun run test:browser --workers=2 --shard=${{ matrix.shard }}/4
       - name: Gather Chromium results
         id: chromium-results
         if: matrix.lane == 'browser' && needs.static-and-policy.outputs.kind != 'rust' && always() && github.event_name == 'push'
@@ -391,7 +397,7 @@ jobs:
         uses: SylphxAI/.github/.github/actions/run-store@main
         with:
           mode: put
-          name: lockdocs-preview-chromium
+          name: lockdocs-preview-chromium-${{ matrix.shard }}
           path: ${{ steps.chromium-results.outputs.path }}
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

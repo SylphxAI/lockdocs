@@ -26,6 +26,8 @@ pub(super) fn run() -> Result<()> {
     // Select the command after parsing options and their values. A leading
     // global option does not mean flags-only when a CLI command follows it.
     let mut args = Args::parse(raw);
+    anyhow::ensure!(args.flag("tokens").is_none_or(|v| v.parse::<usize>().is_ok()), "--tokens requires an integer");
+    anyhow::ensure!(args.flag("root").is_none() || args.flag("C").is_none(), "choose either -C or --root");
     let cmd = args.take_command();
     if cmd == "login" {
         if !args.positional.is_empty() {

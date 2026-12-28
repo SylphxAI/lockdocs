@@ -66,8 +66,6 @@ impl Args {
         let mut o = Options::default();
         if self.on("fetch") {
             o.fetch = true;
-        }
-        if self.on("fetch") {
             o.upstream = true;
         }
         if self.on("no-fetch") || self.flag("fetch") == Some("false") || self.on("offline") || std::env::var("LOCKDOCS_OFFLINE").is_ok_and(|v| v != "0") {

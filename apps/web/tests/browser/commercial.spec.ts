@@ -91,19 +91,25 @@ test("only anonymous landing HTML is shared across regions", async ({ request })
 
   const variants: Record<string, string>[] = [
     { Cookie: "probe=1" }, { Authorization: "Bearer probe" }, { "Proxy-Authorization": "Bearer probe" },
-    { "Sec-GPC": "1" }, {},
+    { "Sec-GPC": "1" }, { Cookie: "__Host-lockdocs-signal-choice=granted", "Sec-GPC": "1", "CF-IPCountry": "DE" },
   ];
-  const nonces = new Set<string>();
   for (const headers of variants) {
-    const response = await request.get(Object.keys(headers).length ? "/" : "/?utm_source=test", { headers: { Host, ...headers } });
+    const response = await request.get("/", { headers: { Host, ...headers } });
+    expect(response.headers()["cache-control"]).toBe("private, no-store");
+    expect(await response.text()).toBe(html);
+    expect(response.headers()["content-security-policy"]).toBe(policy);
+  }
+  const nonces = new Set<string>();
+  for (const path of ["/?utm_source=test", "/pricing", "/zh-TW"]) {
+    const response = await request.get(path, { headers: { Host } });
+    expect(response.status()).toBe(200);
     expect(response.headers()["cache-control"]).toBe("private, no-store");
     const nonce = /'nonce-([^']+)'/.exec(response.headers()["content-security-policy"])?.[1];
     expect(nonce).toBeTruthy();
     expect(await response.text()).toContain("nonce=" + JSON.stringify(nonce));
     nonces.add(nonce!);
-    if (headers["Sec-GPC"]) expect(await response.text()).toContain("data-campaign-gpc=");
   }
-  expect(nonces.size).toBe(variants.length);
+  expect(nonces.size).toBe(3);
   for (const region of ["DE", "US"]) {
     const config = await request.get("/api/analytics/config", { headers: { "CF-IPCountry": region } });
     expect(config.headers()["cache-control"]).toBe("private, no-store");

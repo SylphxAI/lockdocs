@@ -72,7 +72,10 @@ for (const choice of ["Sec-GPC", "Reject optional"] as const) {
     const response = await request.get(guide + "?" + query, { headers });
     expect(response.ok()).toBe(true);
     expect(response.headers()["cache-control"]).toBe("private, no-store");
-    expect(response.headers().vary).toContain("Sec-GPC");
+    // @sylphx/solid-web 0.7.1 non-share path: the four request selectors
+    // (incl. Sec-GPC) are appended to Vary and the response is forced
+    // `private, no-store` — assert the full selector set, not just one token.
+    expect(response.headers().vary.toLowerCase().split(/,\s*/).map(v => v.trim()).sort()).toEqual(["authorization", "cf-ipcountry", "cookie", "proxy-authorization", "sec-gpc"]);
     expect(await response.text()).toContain('href="/playground?example=zod#upgrade"');
     expect(await response.text()).not.toMatch(/href="[^\"]*gclid=/);
     if (choice === "Sec-GPC") await page.setExtraHTTPHeaders(headers);

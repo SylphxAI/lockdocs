@@ -31,7 +31,8 @@ impl Workspace {
         let stamp = lock_stamp(&root);
         let mut m = self.engines.lock().unwrap();
         if let Some((s, e)) = m.get(&root) {
-            if *s == stamp && e.opts == *opts {
+            // Member engines depend on an ancestor lock outside this stamp.
+            if *s == stamp && e.opts == *opts && !e.project.lockfiles.iter().any(|f| Path::new(f).is_absolute()) {
                 return e.clone();
             }
         }

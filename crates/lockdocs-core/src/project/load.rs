@@ -1,6 +1,6 @@
 //! Project lockfile discovery and installed-package fallbacks.
 
-use super::Project;
+use super::{npm::Workspace, Project};
 use crate::lockfile::{self, LOCKFILES};
 use crate::{locate, norm_name, Dep, Eco};
 use std::collections::HashSet;
@@ -18,6 +18,11 @@ fn declares(dir: &Path, eco: Eco) -> bool {
 
 impl Project {
     pub fn load(root: &Path) -> Project {
+        Self::load_with(root).0
+    }
+
+    pub(crate) fn load_with(root: &Path) -> (Project, Option<Workspace>) {
+        let mut workspace = None;
         let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
         let mut p = Project {
             root: root.clone(),
@@ -45,20 +50,21 @@ impl Project {
                     break;
                 }
             }
-            p.read_dir(dir, &mut have);
+            p.read_dir(dir, &mut have, &mut workspace);
             if depth == 0 {
-                p.fallbacks(dir, &mut have);
+                p.python_fallback(dir, &mut have);
             }
             if have.len() == 4 || dir.join(".git").exists() {
                 break;
             }
         }
+        p.npm_fallback(&root, &mut have);
         // Keep the first occurrence of each (eco, name, version).
         let mut seen = HashSet::new();
         p.deps.retain(|d| seen.insert((d.eco, norm_name(d.eco, &d.name), d.version.clone())));
         // Direct first, then by name.
         p.deps.sort_by(|a, b| b.direct.cmp(&a.direct).then(a.eco.cmp(&b.eco)).then(a.name.cmp(&b.name)));
-        p
+        (p, workspace)
     }
 
     fn rel(&self, path: &Path) -> String {
@@ -68,15 +74,31 @@ impl Project {
             .replace('\\', "/")
     }
 
-    fn read_dir(&mut self, dir: &Path, have: &mut HashSet<Eco>) {
+    fn read_dir(&mut self, dir: &Path, have: &mut HashSet<Eco>, workspace: &mut Option<Workspace>) {
         let mut found_here: HashSet<Eco> = HashSet::new();
         for (name, eco) in LOCKFILES {
             if have.contains(eco) || found_here.contains(eco) {
                 continue;
             }
             let path = dir.join(name);
+            if *eco == Eco::Npm && path.is_symlink() {
+                continue;
+            }
             let Ok(text) = std::fs::read_to_string(&path) else { continue };
-            match lockfile::parse(name, &text, dir) {
+            let parsed = if matches!(*name, "package-lock.json" | "npm-shrinkwrap.json") {
+                Some(
+                    serde_json::from_str(&text)
+                        .map(|v| {
+                            let mut deps = lockfile::js::npm_entries(&v, name);
+                            *workspace = Workspace::load(dir, &self.root, &v, &mut deps, name);
+                            deps
+                        })
+                        .map_err(Into::into),
+                )
+            } else {
+                lockfile::parse(name, &text, dir)
+            };
+            match parsed {
                 Some(Ok(mut deps)) => {
                     let rel = self.rel(&path);
                     for d in &mut deps {
@@ -115,8 +137,8 @@ impl Project {
     }
 
     /// No lockfile, but installed packages: read the install itself.
-    fn fallbacks(&mut self, dir: &Path, have: &mut HashSet<Eco>) {
-        if !have.contains(&Eco::Npm) && dir.join("package.json").is_file() {
+    fn npm_fallback(&mut self, dir: &Path, have: &mut HashSet<Eco>) {
+        if !have.contains(&Eco::Npm) && dir.join("package.json").symlink_metadata().is_ok_and(|m| m.is_file()) {
             let direct = lockfile::package_json_direct(dir);
             let mut n = 0;
             let mut names: Vec<&String> = direct.iter().collect();
@@ -138,6 +160,9 @@ impl Project {
                 self.lockfiles.push("package.json + node_modules".into());
             }
         }
+    }
+
+    fn python_fallback(&mut self, dir: &Path, have: &mut HashSet<Eco>) {
         let is_py = ["pyproject.toml", "setup.py", "setup.cfg"].iter().any(|f| dir.join(f).is_file()) || dir.join(".venv").is_dir();
         if !have.contains(&Eco::PyPI) && is_py {
             let direct = lockfile::pyproject_direct(dir);

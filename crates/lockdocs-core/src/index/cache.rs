@@ -1,4 +1,4 @@
-use super::build::{build, types_pkg};
+use super::build::{build_with, types_pkg};
 use super::{PackageIndex, FORMAT};
 use crate::embed;
 use crate::extract;
@@ -30,8 +30,8 @@ fn stamp(src: &Source) -> String {
     s
 }
 
-pub(crate) fn source_stamp(dep: &Dep, src: &Source, root: &Path) -> String {
-    npm_source_stamp(dep, src, types_pkg(dep, root).as_deref())
+pub(crate) fn source_stamp(dep: &Dep, src: &Source, root: Option<&Path>) -> String {
+    npm_source_stamp(dep, src, root.and_then(|r| types_pkg(dep, r)).as_deref())
 }
 
 fn npm_source_stamp(dep: &Dep, src: &Source, types: Option<&Path>) -> String {
@@ -71,7 +71,11 @@ fn cache_path(dep: &Dep, src: &Source, types: Option<&Path>, up: Option<&(PathBu
 
 /// Load from the disk cache, or build and store.
 pub fn load_or_build(dep: &Dep, src: &Source, root: &Path, up: Option<&(PathBuf, Manifest)>) -> PackageIndex {
-    let types = types_pkg(dep, root);
+    load_scoped(dep, src, Some(root), up)
+}
+
+pub(crate) fn load_scoped(dep: &Dep, src: &Source, root: Option<&Path>, up: Option<&(PathBuf, Manifest)>) -> PackageIndex {
+    let types = root.and_then(|r| types_pkg(dep, r));
     let embed_id = if embed::available() { embed::MODEL_ID } else { "" };
     let path = cache_path(dep, src, types.as_deref(), up, embed_id);
     if let Ok(bytes) = std::fs::read(&path) {
@@ -81,7 +85,7 @@ pub fn load_or_build(dep: &Dep, src: &Source, root: &Path, up: Option<&(PathBuf,
             }
         }
     }
-    let idx = build(dep, src, root, up);
+    let idx = build_with(dep, src, types, up);
     if let Ok(bytes) = postcard::to_stdvec(&idx) {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);

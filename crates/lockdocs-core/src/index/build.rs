@@ -21,8 +21,11 @@ pub(super) fn types_pkg(dep: &Dep, root: &Path) -> Option<PathBuf> {
 }
 
 pub fn build(dep: &Dep, src: &Source, root: &Path, up: Option<&(PathBuf, Manifest)>) -> PackageIndex {
+    build_with(dep, src, types_pkg(dep, root), up)
+}
+
+pub(super) fn build_with(dep: &Dep, src: &Source, types: Option<PathBuf>, up: Option<&(PathBuf, Manifest)>) -> PackageIndex {
     let t = Instant::now();
-    let types = types_pkg(dep, root);
     let up_dir = up.filter(|(_, m)| m.files > 0).map(|(d, _)| d.as_path());
     let mut entries = extract::extract(dep.eco, &dep.name, src, types.as_deref(), up_dir);
     let npm_api = (dep.eco == Eco::Npm).then(|| {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.13
+
+- Ask about an installed npm workspace dependency from the repository root. Answers now identify the direct consumer and use its locked installation, even when a different version is hoisted. Conflicting direct pins are listed instead of choosing one.
+
 ## 0.7.12
 
 - Answers now flag cached upstream docs fetched with older rules and show the `lockdocs fetch <pkg>` command to refresh them.

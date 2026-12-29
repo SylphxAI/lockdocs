@@ -37,6 +37,7 @@ impl Engine {
                 })
                 .or_else(|| self.package_prefix(symbol))
             {
+                Some((dep, rest)) if self.npm.is_some() && dep.eco == Eco::Npm => (self.select(Some(&format!("npm:{}", dep.name)), "")?.0, rest),
                 Some((dep, rest)) => (vec![dep], rest),
                 None => (self.select(None, symbol)?.0, symbol.to_string()),
             },
@@ -77,6 +78,10 @@ impl Engine {
             return Ok(a);
         }
         let best = &ready[matches.cands[0].1];
+        // A bare symbol may have matched only one of several direct pins.
+        if package.is_none_or(|s| s.trim().is_empty()) && self.npm.is_some() && best.1.eco == Eco::Npm {
+            self.select(Some(&format!("npm:{}", best.1.name)), "")?;
+        }
         Ok(self.with_answer_notices(render::exact(&ready, matches, &public_path, import, tokens), std::iter::once(best), false))
     }
 

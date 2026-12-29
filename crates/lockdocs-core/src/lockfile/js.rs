@@ -25,6 +25,10 @@ fn collect_dep_keys(v: &Value, out: &mut HashSet<String>) {
 
 pub fn npm_lock(text: &str, from: &str) -> anyhow::Result<Vec<Dep>> {
     let v: Value = serde_json::from_str(text)?;
+    Ok(npm_entries(&v, from))
+}
+
+pub(crate) fn npm_entries(v: &Value, from: &str) -> Vec<Dep> {
     let mut out = Vec::new();
     if let Some(pkgs) = v.get("packages").and_then(|p| p.as_object()) {
         let mut direct = HashSet::new();
@@ -65,7 +69,7 @@ pub fn npm_lock(text: &str, from: &str) -> anyhow::Result<Vec<Dep>> {
         }
         // v1 has no reliable direct marker: every top-level entry counts.
     }
-    Ok(out)
+    out
 }
 
 fn strip_peer_suffix(v: &str) -> &str {

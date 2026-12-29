@@ -1,0 +1,14 @@
+// Walk outward from an importer. 0: ascend, 1: use, 2: stop (drift).
+pub fn slot(locked: u64, present: u64, exact: u64) -> u64 {
+    if locked == 0 {
+        if present == 0 {
+            0
+        } else {
+            2
+        }
+    } else if present != 0 && exact != 0 {
+        1
+    } else {
+        2
+    }
+}

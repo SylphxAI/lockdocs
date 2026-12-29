@@ -4,6 +4,7 @@ use crate::{Dep, Eco};
 use std::path::PathBuf;
 
 mod load;
+pub(crate) mod npm;
 mod spec;
 
 #[derive(Debug, Clone)]

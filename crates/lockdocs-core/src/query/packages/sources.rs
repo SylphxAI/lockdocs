@@ -9,6 +9,17 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 
 impl Engine {
+    pub(in crate::query) fn workspace_for(&self, dep: &Dep) -> Option<&crate::project::npm::Workspace> {
+        self.npm.as_ref().filter(|_| dep.eco == Eco::Npm && dep.from != "requested")
+    }
+
+    pub(super) fn local_source(&self, d: &Dep) -> Option<Source> {
+        match self.workspace_for(d) {
+            Some(ws) => ws.source(d).ok().map(|r| r.0),
+            None => locate::locate(d, &self.project.root),
+        }
+    }
+
     fn block(&self, req: &crate::private::PrivateRequired) {
         let mut b = self.private_blocked.lock().unwrap();
         if !b.iter().any(|r| r.package == req.package) {
@@ -19,7 +30,13 @@ impl Engine {
     /// Find sources for a dependency: installed files first, then a
     /// previously fetched copy, then (only when enabled) the registry.
     pub(super) fn source(&self, dep: &Dep) -> Result<(Source, Option<String>), String> {
-        let local = locate::locate(dep, &self.project.root);
+        let local = match self.workspace_for(dep) {
+            Some(ws) => match ws.source(dep) {
+                Err(_) if self.opts.fetch => None,
+                result => return result,
+            },
+            None => locate::locate(dep, &self.project.root),
+        };
         if let Some(s) = &local {
             if s.version == dep.version {
                 return Ok((s.clone(), None));
@@ -97,14 +114,15 @@ impl Engine {
             .par_iter()
             .map(|d| {
                 if fetch::is_git(d) {
-                    let src = locate::locate(d, &self.project.root);
+                    let src = self.local_source(d);
                     return (
                         d.clone(),
                         "upstream skipped: git dependency; use resolved checkout files".into(),
                         json!({"package": d.id(), "status": "git-checkout", "source": src.map(|s| s.label)}),
                     );
                 }
-                let src = match locate::locate(d, &self.project.root)
+                let src = match self
+                    .local_source(d)
                     .filter(|s| s.version == d.version)
                     .or_else(|| fetch::cached_for(d, Some(&self.project.root)))
                 {

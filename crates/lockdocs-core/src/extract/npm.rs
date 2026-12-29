@@ -36,6 +36,9 @@ pub(crate) fn npm_entries(sources: &std::collections::BTreeMap<String, String>) 
 pub(crate) fn npm_stamp(src: &Source, extra_types: Option<&Path>) -> String {
     let mut parts = Vec::new();
     for j in plan(Eco::Npm, src, extra_types, None, true) {
+        if !j.abs.metadata().is_ok_and(|m| m.len() <= MAX_FILE_BYTES) {
+            continue;
+        }
         parts.push(j.rel);
         if let Ok(bytes) = std::fs::read(&j.abs) {
             parts.push(crate::cache::hash(&[&String::from_utf8_lossy(&bytes)]));

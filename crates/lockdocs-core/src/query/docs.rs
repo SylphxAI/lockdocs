@@ -58,7 +58,16 @@ impl Engine {
                 ready.iter().map(|r| r.0.id()).collect::<Vec<_>>().join(", ")
             ));
         } else if broad {
-            out.prepend(&format!("Sources: {}\n", used_pkgs.join(", ")));
+            let mut sources = used_pkgs.join(", ");
+            for (idx, dep, note) in &ready {
+                if dep.direct && self.workspace_for(dep).is_some() && used_pkgs.contains(&idx.id()) {
+                    self.select(Some(&format!("npm:{}", dep.name)), "")?;
+                    if let Some(n) = note {
+                        sources.push_str(&format!("\n{} · {} · {n}", idx.id(), idx.source));
+                    }
+                }
+            }
+            out.prepend(&format!("Sources: {sources}\n"));
         }
         let answer = Answer {
             json: json!({"query": q, "packages": ready.iter().map(|r| r.0.id()).collect::<Vec<_>>(), "hits": hits_json, "provenance": provenance(&ready), "tokens": est_tokens(&out.text)}),

@@ -5,6 +5,7 @@ import { PageMeta } from "@/components/page-meta";
 import { A as Link } from "@solidjs/router";
 import { ArrowRight, BadgeCheck, CreditCard, Terminal } from "lucide-solid";
 import { signInHref } from "@/lib/auth-entry";
+import { useSiteLanguage } from "@/lib/site-language";
 import { useCookieSettings } from "@/components/cookie-settings";
 import { liveCheckoutSessionId } from "@/lib/google-ads";
 
@@ -22,6 +23,7 @@ const notices: Record<string, string> = {
 export default function Dashboard() {
   const [query] = useSearchParams();
   const analytics = useCookieSettings();
+  const { campaignHref } = useSiteLanguage();
   const [checkoutReturn, setCheckoutReturn] = createSignal<string>();
   const claim = new AbortController();
   onMount(() => {
@@ -52,7 +54,7 @@ export default function Dashboard() {
     <For each={messages()}>{(text) => <p role="status" class="notice account-notice">{text}</p>}</For>
     <div class="plan-grid account-grid">
       <section class="surface plan"><div class="plan-label"><BadgeCheck size={17}/> IDENTITY &amp; ACCESS</div>
-        {session() ? <><h2>{session()?.name || "Signed in"}</h2><p>Plan: <strong>{entitlement()?.status === "unavailable" ? "Couldn’t check right now" : entitlement()?.entitled ? "Lockdocs Pro · Active" : "Free"}</strong></p><div class="inline-actions">{!entitlement()?.entitled && <Link class="button primary" href="/pricing">See plans <ArrowRight size={15}/></Link>}<form action="/api/auth/sign-out" method="post"><button class="button secondary">Sign out</button></form></div></> : <><h2>Sign in to Lockdocs</h2><p class="quiet">Use the same sign-in you use for Pro.</p><Link class="button secondary auth-button" href={signInHref("/dashboard")}>Sign in</Link></>}
+        {session() ? <><h2>{session()?.name || "Signed in"}</h2><p>Plan: <strong>{entitlement()?.status === "unavailable" ? "Couldn’t check right now" : entitlement()?.entitled ? "Lockdocs Pro · Active" : "Free"}</strong></p><div class="inline-actions">{!entitlement()?.entitled && <Link class="button primary" href={campaignHref("/pricing")}>See plans <ArrowRight size={15}/></Link>}<form action="/api/auth/sign-out" method="post"><button class="button secondary">Sign out</button></form></div></> : <><h2>Sign in to Lockdocs</h2><p class="quiet">Use the same sign-in you use for Pro.</p><Link class="button secondary auth-button" href={signInHref("/dashboard")}>Sign in</Link></>}
       </section>
       <section class="surface plan"><div class="plan-label"><CreditCard size={17}/> SUBSCRIPTION</div><h2>Billing &amp; recovery</h2><p class="quiet">Sign in with the account you used at checkout to view invoices or stop your subscription from renewing. For other ways to cancel, see the <Link href="/legal/terms">subscription terms</Link>.</p>
         {session() && entitlement()?.status !== "unavailable" ? <form method="post" action="/api/billing/portal"><button type="submit" class="button secondary">Open Billing Portal <ArrowRight size={15}/></button></form> : <p class="quiet">{session() ? "Billing isn’t available right now." : "Sign in to manage billing."}</p>}

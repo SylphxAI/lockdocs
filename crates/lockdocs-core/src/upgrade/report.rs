@@ -17,15 +17,6 @@ fn cite(idx: &PackageIndex, e: &Entry) -> String {
     format!("{}@{} {}:{}", idx.name, idx.version, e.file, e.line)
 }
 
-/// Migration-guide sections of the target version: those that mention the symbol.
-fn guide_for<'a>(idx: &'a PackageIndex, name: &str) -> Vec<&'a Entry> {
-    idx.entries
-        .iter()
-        .filter(|e| e.kind == Kind::Prose && is_guide(&e.file) && !name.is_empty() && mentions(&e.doc, name, false))
-        .take(2)
-        .collect()
-}
-
 fn side(idx: &PackageIndex, e: &Entry) -> Value {
     json!({"cite": cite(idx, e), "kind": e.kind.as_str(), "signature": squash(&e.sig)})
 }
@@ -42,13 +33,20 @@ pub fn report(root: &Path, old: &PackageIndex, new: &PackageIndex) -> Report {
         new.version,
         diffs.len()
     );
+    let mut guides: Vec<_> = new.entries.iter().filter(|e| e.kind == Kind::Prose && is_guide(&e.file)).collect();
     let mut other = 0;
     for d in &diffs {
         let Some(cs) = sites.get(&d.old.path).filter(|c| !c.is_empty()) else {
             other += 1;
             continue;
         };
-        let guide = guide_for(new, &d.old.name);
+        let name = &d.old.name;
+        let guide: Vec<_> = guides
+            .iter()
+            .copied()
+            .filter(|e| !name.is_empty() && mentions(&e.doc, name, false))
+            .take(2)
+            .collect();
         text.push_str(&format!(
             "\n{} {}\n  was: {}  [{}]\n",
             d.change.as_str().to_uppercase(),
@@ -78,7 +76,7 @@ pub fn report(root: &Path, old: &PackageIndex, new: &PackageIndex) -> Report {
     if affected.is_empty() {
         text.push_str("\nNo changed API is used in this project's source files.\n");
     }
-    let guides: Vec<&Entry> = new.entries.iter().filter(|e| e.kind == Kind::Prose && is_guide(&e.file)).take(5).collect();
+    guides.truncate(5);
     if !guides.is_empty() {
         text.push_str("\nMigration guide sections in the target version:\n");
         for g in &guides {

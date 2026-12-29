@@ -106,22 +106,21 @@ pub(super) fn find(ready: &[ReadyPkg], last: &str, quals: &[String], public_path
 
 fn api_score(e: &Entry, exact: bool, quals: &[String]) -> f32 {
     let mut s = if exact { 10.0 } else { 7.0 };
-    let segs: Vec<String> = split_symbol(&e.path).into_iter().map(|x| x.to_ascii_lowercase()).collect();
+    let mut segs = split_symbol(&e.path);
     // A bare name means the top-level API, not a same-named member.
     if quals.is_empty() {
         s += if matches!(e.kind, Kind::Method | Kind::Field) { -1.5 } else { 1.5 };
-    }
-    let file = e.file.to_ascii_lowercase();
-    for q in quals {
-        if segs.iter().any(|x| x == q) {
-            s += 3.0;
-        } else if file.contains(q.as_str()) {
-            s += 1.0;
+    } else {
+        segs.iter_mut().for_each(|s| s.make_ascii_lowercase());
+        let file = e.file.to_ascii_lowercase();
+        for q in quals {
+            if segs.contains(q) {
+                s += 3.0;
+            } else if file.contains(q.as_str()) {
+                s += 1.0;
+            }
         }
-    }
-    // The qualifier directly before the name matters most (`Router.route`).
-    if let (Some(q), Some(parent)) = (quals.last(), segs.len().checked_sub(2).map(|i| &segs[i])) {
-        if q == parent {
+        if segs.iter().rev().nth(1) == quals.last() {
             s += 2.0;
         }
     }

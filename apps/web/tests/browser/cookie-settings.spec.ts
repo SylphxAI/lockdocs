@@ -21,6 +21,25 @@ async function isolate(page: Page, baseURL: string) {
   return observeLocalizedAnalytics(page);
 }
 
+test("narrow home header fits and cookie controls reference only the mounted panel", async ({ page, baseURL }) => {
+  await isolate(page, baseURL!);
+  await page.setExtraHTTPHeaders({ "Sec-GPC": "1" });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  const footer = page.getByRole("button", { name: "Cookie settings", exact: true });
+  await expect(footer).toHaveAttribute("aria-expanded", "false");
+  await expect(footer).not.toHaveAttribute("aria-controls");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await footer.click();
+  await expect(footer).toHaveAttribute("aria-expanded", "true");
+  await expect(footer).toHaveAttribute("aria-controls", "cookie-settings");
+  await expect(page.locator("#cookie-settings")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(footer).toBeFocused();
+  await expect(footer).not.toHaveAttribute("aria-controls");
+});
+
 for (const { locale, path, heading, privacy, reject, analytics, ads, gpc } of copy) {
   test.describe(locale + " cookie settings", () => {
     test("rejects optional cookies and remembers the choice", async ({ page, baseURL }) => {

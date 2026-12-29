@@ -233,6 +233,9 @@ impl Pack {
     /// Fit a cited excerpt without consuming space reserved for another hit.
     pub(super) fn push_excerpt(&mut self, block: &str, budget: usize) -> bool {
         let budget = budget.min(self.remaining());
+        if self.full {
+            return false;
+        }
         if est_tokens(block) < budget {
             return self.push_block(block);
         }
@@ -256,7 +259,10 @@ impl Pack {
             return false;
         }
         excerpt.push_str(END);
-        self.push_block(&excerpt)
+        self.text.push('\n');
+        self.text.push_str(&excerpt);
+        self.blocks += 1;
+        true
     }
     pub(super) fn push_raw(&mut self, s: &str) {
         self.text.push_str(s);
@@ -278,27 +284,21 @@ impl Pack {
             return true;
         }
         if left > 120 {
-            // Trim to the remaining budget at a line boundary.
-            let max_chars = left * 3;
-            let mut cut = String::new();
-            for line in b.lines() {
-                if cut.len() + line.len() + 1 > max_chars {
-                    break;
-                }
-                cut.push_str(line);
-                cut.push('\n');
-            }
-            if cut.matches("```").count() % 2 == 1 {
-                cut.push_str("```\n");
-            }
-            if cut.lines().count() > 1 {
-                self.text.push('\n');
-                self.text.push_str(&cut);
-                self.text.push_str("[…truncated to fit the token budget]\n");
-                self.blocks += 1;
-            }
+            // The excerpt path reserves the separator, closing fence and notice
+            // in Unicode characters, using the same units as est_tokens.
+            self.push_excerpt(b, left);
         }
         self.full = true;
         false
+    }
+}
+
+#[test]
+fn trimmed_blocks_include_fences_and_notice_in_budget() {
+    for line in ["abc", "中文", "123456789"] {
+        let mut pack = Pack::new(121);
+        assert!(!pack.push_block(&format!("heading\n```\n{}", format!("{line}\n").repeat(200))));
+        assert!(pack.used() <= 121);
+        assert!(pack.text.ends_with("```\n[…truncated to fit the token budget]\n"));
     }
 }

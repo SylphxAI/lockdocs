@@ -237,3 +237,18 @@ test("only an allowlisted source from the owner-verified Money checkout can attr
     }] }]);
   }
 });
+
+test("private analytics config distinguishes consent cookies from HTTP GPC", async () => {
+  for (const choice of ["granted", "denied", "analytics_only"]) {
+    for (const gpc of [false, true]) {
+      const headers = new Headers({ Cookie: "__Host-lockdocs-signal-choice=" + choice, "CF-IPCountry": "DE" });
+      if (gpc) headers.set("Sec-GPC", "1");
+      const response = analyticsConfig(event(new Request(app + "/api/analytics/config", { headers })));
+      assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+      const config = await response.json();
+      assert.equal(config.region, "DE");
+      assert.equal(config.storedChoice, choice);
+      assert.equal(config.gpc, gpc);
+    }
+  }
+});

@@ -75,7 +75,10 @@ test("only anonymous landing HTML is shared across regions", async ({ request })
     expect(response.status()).toBe(200);
     expect(response.headers()["cache-control"]).toBe("public, max-age=0, s-maxage=60");
     expect(response.headers()["set-cookie"]).toBeUndefined();
-    expect(response.headers().vary.toLowerCase().split(/,\s*/).sort()).toEqual(["authorization", "cookie", "sec-gpc"]);
+    // @sylphx/solid-web 0.7.1: the shared anonymous document carries
+    // `Vary: Accept-Encoding` only; any Cookie/Authorization/Sec-GPC
+    // selector downgrades it to `private, no-store` (asserted below).
+    expect(response.headers().vary.toLowerCase().split(/,\s*/).map(v => v.trim()).sort()).toEqual(["accept-encoding"]);
   }
   const html = await eu.text();
   expect(await us.text()).toBe(html);
@@ -89,18 +92,27 @@ test("only anonymous landing HTML is shared across regions", async ({ request })
   const hash = createHash("sha256").update(inline[0][2]).digest("base64");
   expect(policy.match(/script-src [^;]+/)?.[0]).toContain("'sha256-" + hash + "'");
 
-  const variants: Record<string, string>[] = [{ Cookie: "probe=1" }, { Authorization: "Bearer probe" }, { "Sec-GPC": "1" }, {}];
-  const nonces = new Set<string>();
+  const variants: Record<string, string>[] = [
+    { Cookie: "probe=1" }, { Authorization: "Bearer probe" }, { "Proxy-Authorization": "Bearer probe" },
+    { "Sec-GPC": "1" }, { Cookie: "__Host-lockdocs-signal-choice=granted", "Sec-GPC": "1", "CF-IPCountry": "DE" },
+  ];
   for (const headers of variants) {
-    const response = await request.get(Object.keys(headers).length ? "/" : "/?utm_source=test", { headers: { Host, ...headers } });
+    const response = await request.get("/", { headers: { Host, ...headers } });
+    expect(response.headers()["cache-control"]).toBe("private, no-store");
+    expect(await response.text()).toBe(html);
+    expect(response.headers()["content-security-policy"]).toBe(policy);
+  }
+  const nonces = new Set<string>();
+  for (const path of ["/?utm_source=test", "/pricing", "/zh-TW"]) {
+    const response = await request.get(path, { headers: { Host } });
+    expect(response.status()).toBe(200);
     expect(response.headers()["cache-control"]).toBe("private, no-store");
     const nonce = /'nonce-([^']+)'/.exec(response.headers()["content-security-policy"])?.[1];
     expect(nonce).toBeTruthy();
     expect(await response.text()).toContain("nonce=" + JSON.stringify(nonce));
     nonces.add(nonce!);
-    if (headers["Sec-GPC"]) expect(await response.text()).toContain("data-campaign-gpc=");
   }
-  expect(nonces.size).toBe(variants.length);
+  expect(nonces.size).toBe(3);
   for (const region of ["DE", "US"]) {
     const config = await request.get("/api/analytics/config", { headers: { "CF-IPCountry": region } });
     expect(config.headers()["cache-control"]).toBe("private, no-store");

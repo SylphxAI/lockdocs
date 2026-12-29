@@ -1,6 +1,6 @@
 // Only the bare landing page is independent of locale, attribution and identity.
-export function anonymousHome(request: Request) {
-  const url = new URL(request.url);
-  return (request.method === "GET" || request.method === "HEAD") && url.pathname === "/" && !url.search &&
-    !["Cookie", "Authorization", "Sec-GPC"].some(name => request.headers.has(name));
+export const publicPaths = new Set(["/"]);
+// Render a fixed shell even when the cache helper rejects a private request.
+export function neutralHome(url: URL) {
+  return publicPaths.has(url.pathname) && !url.search;
 }

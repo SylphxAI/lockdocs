@@ -37,26 +37,38 @@ def main():
         total = 0
         for _ in range(10_000):
             hd, bd, tg, mx = rng.randrange(0, 4097), rng.randrange(0, 1 << 28), rng.randrange(0, 65), rng.randrange(0, 1 << 28)
-            assert f_ev(hd, bd, tg, mx) == int(hd > 0 and tg >= 16 and hd + bd + tg <= mx)
+            if not (f_ev(hd, bd, tg, mx) == int(hd > 0 and tg >= 16 and hd + bd + tg <= mx)):
+                raise AssertionError
             fl, cs = rng.randrange(0, 1 << 36), rng.randrange(4096, 67108865)
-            assert f_cc(fl, cs) == (0 if fl == 0 else ((fl - 1) // cs) + 1)
+            if not (f_cc(fl, cs) == (0 if fl == 0 else ((fl - 1) // cs) + 1)):
+                raise AssertionError
             off, ln, fl2, mc = rng.randrange(0, 10000), rng.randrange(0, 5000), rng.randrange(0, 10000), rng.randrange(0, 4096)
-            assert f_cr(off, ln, fl2, mc) == int(ln > 0 and ln <= mc and off <= fl2 and ln <= fl2 - off)
+            if not (f_cr(off, ln, fl2, mc) == int(ln > 0 and ln <= mc and off <= fl2 and ln <= fl2 - off)):
+                raise AssertionError
             ae, me, ie = rng.randrange(0, 50), rng.randrange(0, 50), rng.randrange(0, 50)
-            assert f_ke(ae, me, ie) == int(ie >= ae and ie >= me)
+            if not (f_ke(ae, me, ie) == int(ie >= ae and ie >= me)):
+                raise AssertionError
             xe = ae + rng.randrange(1, 20)
-            assert f_kr(ae, ie, xe) == int(ie == ae + 1)
+            if not (f_kr(ae, ie, xe) == int(ie == ae + 1)):
+                raise AssertionError
             rv, nw, ex, vu, vc, eo = rng.randrange(0, 2), rng.randrange(0, 1000), rng.randrange(0, 1000), rng.randrange(0, 10), rng.randrange(0, 10), rng.randrange(0, 2)
-            assert f_sa(rv, nw, ex, vu, vc, eo) == int(rv == 0 and nw < ex and eo != 0 and not (vc > 0 and vu >= vc))
-            assert f_vr(vc, vu) == max(0, vc - vu)
+            if not (f_sa(rv, nw, ex, vu, vc, eo) == int(rv == 0 and nw < ex and eo != 0 and not (vc > 0 and vu >= vc))):
+                raise AssertionError
+            if not (f_vr(vc, vu) == max(0, vc - vu)):
+                raise AssertionError
             mn, mm = rng.randrange(1, 1000), rng.randrange(1000, 10000)
-            assert f_tc(nw, mn, mm) == max(mn, min(nw, mm))
+            if not (f_tc(nw, mn, mm) == max(mn, min(nw, mm))):
+                raise AssertionError
             cr, ir, sd = rng.randrange(0, 10), rng.randrange(0, 10), rng.randrange(0, 2)
-            assert f_dr(cr, ir, sd) == (0 if ir < cr else (1 if ir > cr else (2 if sd else 3)))
-            assert f_st(off, ln, fl2) == int(ln > 0 and off <= fl2 and ln <= fl2 - off)
+            if not (f_dr(cr, ir, sd) == (0 if ir < cr else (1 if ir > cr else (2 if sd else 3)))):
+                raise AssertionError
+            if not (f_st(off, ln, fl2) == int(ln > 0 and off <= fl2 and ln <= fl2 - off)):
+                raise AssertionError
             oa = 0 if rng.randrange(0, 2) else rng.randrange(1, 1000)
-            assert f_zz(oa) == int(oa == 0)
-            assert f_pg(nw, ex, rv) == int(rv == 0 and nw >= ex)
+            if not (f_zz(oa) == int(oa == 0)):
+                raise AssertionError
+            if not (f_pg(nw, ex, rv) == int(rv == 0 and nw >= ex)):
+                raise AssertionError
             total += 12
         print(f"LOCKDOCS_SILEX_PARITY_OK checks={total} fns=12")
 

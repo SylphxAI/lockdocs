@@ -1,6 +1,7 @@
 import { createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import { useLocation, useSearchParams } from "@solidjs/router";
 import { getRequestEvent } from "solid-js/web";
+import { neutralHome } from "@/lib/anonymous-home";
 import { mint } from "@sylphx/sdk/ids";
 import { createSignalBrowser, resolveEffectiveConsent, type SignalAttribution, type SignalConsent } from "@sylphx/sdk/signal";
 import { migrateSignalChoice, saveSignalChoice } from "@/lib/signal-browser";
@@ -39,7 +40,9 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
   let eventScope: string | undefined;
   let routeVisit = 0;
   let unpersistedDenial = false;
-  const requestHeaders = getRequestEvent()?.request.headers;
+  const request = getRequestEvent()?.request;
+  const neutral = neutralHome(new URL(request?.url ?? window.location.href));
+  const requestHeaders = neutral ? undefined : request?.headers;
   const documentGpc = import.meta.env.SSR
     ? signalRequestGpc(requestHeaders)
     : document.documentElement.dataset.campaignGpc === "1";
@@ -49,7 +52,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
     import.meta.env.SSR ? requestHeaders?.get("cookie") ?? "" : document.cookie,
   ));
   const campaignPolicy = () => {
-    if (documentGpc || protectedByGpc() || signalRequestGpc() || campaignChoice() === "denied") return "none";
+    if ((neutral && !configured()) || documentGpc || protectedByGpc() || signalRequestGpc() || campaignChoice() === "denied") return "none";
     return campaignChoice() === "granted" ? "full" : "utm";
   };
   const google = createCookieGoogleAnalytics({
@@ -59,7 +62,7 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
 
   function currentConsent() {
     // GPC can change after first paint; the SDK always rechecks navigator GPC.
-    const consent = signal?.getConsent() ?? resolveEffectiveConsent();
+const consent = signal?.getConsent() ?? resolveEffectiveConsent({ storedChoice: "denied" });
     // A regional default must never opt a local preview into measurement.
     const next = typeof query.next === "string" ? query.next : "";
     if (!campaignChoice() && (previewSurface(query.entry_surface) || previewSurface(new URLSearchParams(next.split("?")[1]).get("entry_surface")))) {
@@ -112,10 +115,10 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
       if (!document.hidden) resolve();
       google.syncEngagement();
     }, options);
-    void fetch("/api/analytics/config", { cache: "no-store", credentials: "omit", signal: controller.signal })
+    void fetch("/api/analytics/config", { cache: "no-store", credentials: "same-origin", signal: controller.signal })
       .then(response => response.ok ? response.json() : null)
       .then(async config => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || typeof config?.gpc !== "boolean") return;
         const ga = typeof config?.measurementId === "string" && /^G-[A-Z0-9]{10}$/.test(config.measurementId)
           ? config.measurementId as string : undefined;
         const adsId: unknown = config?.googleAdsId;
@@ -127,9 +130,10 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
         const ingest = typeof key === "string" && key.startsWith("sylphx_pk_")
           ? { apiKey: key, baseUrl: typeof baseUrl === "string" ? baseUrl : "https://api.sylphx.com" } : undefined;
         if (!ga && !configuredAds && !ingest) return;
-        unpersistedDenial = migrateSignalChoice() === "denied";
+        unpersistedDenial = migrateSignalChoice() === "denied" ||
+          (config.storedChoice !== undefined && config.storedChoice !== readSignalChoice(document.cookie));
         syncChoice();
-        serverGpc = documentGpc || config.gpc === true;
+        serverGpc = documentGpc || config.gpc || signalRequestGpc();
         // Missing edge data must not trigger a second, browser-side lookup.
         const region = typeof config.region === "string" ? config.region : "XX";
         signal = createSignalBrowser({ storageKey: signalStorageKey, region, autocapture: false, gpc: serverGpc, ingest,

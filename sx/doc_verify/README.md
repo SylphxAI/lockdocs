@@ -26,5 +26,5 @@ Zero-heap, zero-GC, zero-recursion, zero-libc document verification kernel in pu
 
 ```sh
 python3 sx/doc_verify/verify_doc_verify.py \
-  --stage2 /path/to/stage2.elf --silexc /path/to/silexc-v12
+  --silexc /path/to/silexc
 ```

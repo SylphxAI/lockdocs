@@ -1,5 +1,14 @@
-export async function boundedJson(request: Request, limit: number): Promise<Record<string, unknown> | null> {
-  if (request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json") return null;
+export const BODY_TOO_LARGE = Symbol("body_too_large");
+
+export async function readBoundedText(request: Request, limit: number): Promise<string | typeof BODY_TOO_LARGE | null> {
+  const declared = request.headers.get("content-length");
+  if (declared !== null) {
+    const parsed = Number(declared);
+    if (Number.isFinite(parsed) && parsed > limit) {
+      await request.body?.cancel().catch(() => {});
+      return BODY_TOO_LARGE;
+    }
+  }
   const reader = request.body?.getReader();
   if (!reader) return null;
   const chunks: Uint8Array[] = [];
@@ -11,15 +20,26 @@ export async function boundedJson(request: Request, limit: number): Promise<Reco
       length += value.length;
       if (length > limit) {
         await reader.cancel();
-        return null;
+        return BODY_TOO_LARGE;
       }
       chunks.push(value);
     }
-    const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    return data && typeof data === "object" && !Array.isArray(data) ? data : null;
+    return Buffer.concat(chunks).toString("utf8");
   } catch {
     return null;
   } finally {
     reader.releaseLock();
+  }
+}
+
+export async function boundedJson(request: Request, limit: number): Promise<Record<string, unknown> | null> {
+  if (request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json") return null;
+  const raw = await readBoundedText(request, limit);
+  if (raw === null || raw === BODY_TOO_LARGE) return null;
+  try {
+    const data = JSON.parse(raw);
+    return data && typeof data === "object" && !Array.isArray(data) ? data : null;
+  } catch {
+    return null;
   }
 }

@@ -1,7 +1,10 @@
 import type { APIEvent } from "@solidjs/start/server";
 import { appOrigin, privateJson, sameOrigin } from "@/lib/auth";
+import { BODY_TOO_LARGE, readBoundedText } from "@/lib/bounded-json";
 import { canonicalOrigin } from "@/lib/indexing";
 import { acknowledgeOffer, isBillingCurrency, presentPricingOffer } from "@/lib/liveops-offer";
+
+const MAX_OFFER_BODY_BYTES = 16 * 1024;
 
 export async function POST({ request }: APIEvent) {
   const url = new URL(request.url);
@@ -12,9 +15,12 @@ export async function POST({ request }: APIEvent) {
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return privateJson({ error: "json_required" }, 415);
   }
+  const raw = await readBoundedText(request, MAX_OFFER_BODY_BYTES);
+  if (raw === BODY_TOO_LARGE) return privateJson({ error: "payload_too_large" }, 413);
+  if (raw === null) return privateJson({ error: "invalid_request" }, 400);
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(raw);
   } catch {
     return privateJson({ error: "invalid_request" }, 400);
   }

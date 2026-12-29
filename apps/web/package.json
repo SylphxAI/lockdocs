@@ -23,7 +23,7 @@
     "@sylphx/auth": "0.1.8",
     "@sylphx/auth-solid": "0.1.11",
     "@sylphx/sdk": "0.32.82",
-    "@sylphx/solid-web": "0.7.0",
+    "@sylphx/solid-web": "0.7.1",
     "@tailwindcss/vite": "4.3.5",
     "jsonc-parser": "3.3.1",
     "lucide-solid": "1.77.0",

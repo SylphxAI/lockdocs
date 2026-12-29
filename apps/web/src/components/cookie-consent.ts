@@ -7,7 +7,7 @@ import { createSignalBrowser, resolveEffectiveConsent, type SignalAttribution, t
 import { migrateSignalChoice, saveSignalChoice } from "@/lib/signal-browser";
 import { initialCookiePrompt, readSignalChoice, signalChoiceKey, signalRequestGpc, signalStorageKey, type StoredChoice } from "@/lib/signal-privacy";
 import { analyticsPage } from "@/lib/analytics-page";
-import { behavioralParams, beginCheckoutParams, knownCheckoutSurface, pricingCheckoutSurface, type CheckoutSurface, type TrackEvent } from "@/lib/analytics-events";
+import { behavioralParams, beginCheckoutParams, knownCheckoutSurface, previewSurface, pricingCheckoutSurface, type CheckoutSurface, type TrackEvent } from "@/lib/analytics-events";
 import { consumeSignup } from "@/lib/signup-analytics";
 import { useSiteLanguage } from "@/lib/site-language";
 import { localizedPath, defaultLocale } from "@/lib/locales";
@@ -62,7 +62,12 @@ export function createCookieConsent(setOpen: (open: boolean) => void) {
 
   function currentConsent() {
     // GPC can change after first paint; the SDK always rechecks navigator GPC.
-    const consent = signal?.getConsent() ?? resolveEffectiveConsent({ storedChoice: "denied" });
+const consent = signal?.getConsent() ?? resolveEffectiveConsent({ storedChoice: "denied" });
+    // A regional default must never opt a local preview into measurement.
+    const next = typeof query.next === "string" ? query.next : "";
+    if (!campaignChoice() && (previewSurface(query.entry_surface) || previewSurface(new URLSearchParams(next.split("?")[1]).get("entry_surface")))) {
+      return resolveEffectiveConsent({ storedChoice: "denied" });
+    }
     // A regional GA default is not an explicit grant to the Ads destination.
     if (!unpersistedDenial && readSignalChoice(document.cookie) === "granted") return consent;
     return { ...consent, ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" } as const;

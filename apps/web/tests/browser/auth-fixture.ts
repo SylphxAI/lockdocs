@@ -37,7 +37,7 @@ async function startFixture(billing: boolean, googleAds: boolean) {
   const checkouts: unknown[] = [];
   const checkoutKeys: (string | undefined)[] = [];
   const checkoutByKey = new Map<string, { name: string; url: string }>();
-  const checkoutControl = { timeoutNext: 0 };
+  const checkoutControl = { timeoutNext: 0, paid: true };
   const signalBatches: { consent: string; events: { event_name: string; event_id: string; distinct_id: string; numeric_value?: number; properties: Record<string, unknown> }[] }[] = [];
   const rejections: string[] = [];
   const ticketSignal: { is_new_user?: boolean } = {};
@@ -133,7 +133,7 @@ async function startFixture(billing: boolean, googleAds: boolean) {
       checkoutKeys.push(idemKey);
       const existing = idemKey ? checkoutByKey.get(idemKey) : undefined;
       const created = existing ?? {
-        name: "orgs/fixture/projects/lockdocs/envs/test/checkout_sessions/checkout_fixture",
+        name: paidCheckout,
         url: "https://checkout.stripe.com/fixture",
       };
       if (!existing) {
@@ -149,11 +149,12 @@ async function startFixture(billing: boolean, googleAds: boolean) {
     }
     if (billing && path === "/v1/money/checkout_sessions:redeem" && req.method === "POST") {
       if (sessionToken !== moneyCredential || body.checkout_session !== paidSession) return rejectContract("expected the Money key and fixture session");
-      return json(res, { paid: true, checkout_session: paidCheckout });
+      return json(res, { paid: checkoutControl.paid, checkout_session: paidCheckout });
     }
     if (billing && path === "/v1/" + paidCheckout && req.method === "GET") {
       if (sessionToken !== moneyCredential) return rejectContract("expected the Money key for the full resource");
       return json(res, { name: paidCheckout, subject: { end_user: "usr_reader" }, processor_session_id: paidSession,
+        metadata: (checkouts[0] as { metadata?: unknown } | undefined)?.metadata,
         livemode: true, state: "complete", payment_status: "paid", amount_total: 8250, currency_code: "GBP" });
     }
     if (billing && path === "/v1/analytics/events:batch" && req.method === "POST") {
@@ -164,11 +165,11 @@ async function startFixture(billing: boolean, googleAds: boolean) {
       return json(res, { accepted_events: body.events.length }, 202);
     }
     if (billing && path === "/v1/events/attribution_bindings" && req.method === "POST") {
-      if (req.headers["x-sylphx-key"] !== pk || req.headers.authorization || body.checkout_session_id !== "checkout_fixture") {
+      if (req.headers["x-sylphx-key"] !== pk || req.headers.authorization || body.checkout_session_id !== "chk-browser-fixture") {
         return rejectContract("the binding requires the publishable key and the Money checkout ID");
       }
       bindings.push(body);
-      return json(res, { binding_id: "binding_fixture", checkout_session_id: "checkout_fixture", processor_session_id: null,
+      return json(res, { binding_id: "binding_fixture", checkout_session_id: body.checkout_session_id, processor_session_id: null,
         expires_at: "2026-11-24T00:00:00Z" }, 201);
     }
     if (path === "/v1/client/tickets:redeem") {

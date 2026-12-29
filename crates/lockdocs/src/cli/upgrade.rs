@@ -16,7 +16,7 @@ pub(super) fn authorize<'a>(cmd: &str, args: &'a Args) -> Option<&'a str> {
                     eprintln!("{note}");
                 }
             }
-            Err(required) => {
+            Err(mut required) => {
                 let json = args.on("json");
                 let (pkg, target) = if cmd == "upgrade" {
                     (args.positional.first().map(String::as_str), upgrade_target)
@@ -29,6 +29,7 @@ pub(super) fn authorize<'a>(cmd: &str, args: &'a Args) -> Option<&'a str> {
                         let engine = Engine::new(&args.root(), args.opts());
                         match engine.upgrade_report(pkg, target, args.tokens()) {
                             Ok(answer) => {
+                                required.url.push_str("?entry_surface=cli_upgrade_preview");
                                 let p = preview::build(&answer.json, &required);
                                 if json {
                                     println!("{}", serde_json::to_string_pretty(&p.json).unwrap_or_default());

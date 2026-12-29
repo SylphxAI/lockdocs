@@ -123,7 +123,9 @@ fn upgrade_report_is_gated_and_free_paths_are_not() {
         pv.contains("tiny-schema 1.0.0 -> 2.0.0: 3 of the APIs your project calls change (1 removed, 1 renamed, 1 re-signed) across 3 call sites"),
         "{pv}"
     );
-    assert!(pv.contains("current per-seat pricing") && pv.contains("https://example.com/pro"), "{pv}");
+    let url = "https://example.com/pro?entry_surface=mcp_upgrade_preview";
+    assert_eq!(r["structuredContent"]["pro_required"]["url"], url);
+    assert!(pv.contains("current per-seat pricing") && pv.contains(url), "{pv}");
     assert!(!pv.contains("was:") && !pv.contains("now:"), "{pv}");
     // JSON form keeps the marker and the counts.
     let pj = call(
@@ -131,9 +133,10 @@ fn upgrade_report_is_gated_and_free_paths_are_not() {
         "docs",
         json!({"query": "x", "package": "tiny-schema", "upgrade_to": "2.0.0", "root": root, "format": "json"}),
     );
-    assert!(pj["structuredContent"]["pro_required"].is_object(), "{pj}");
+    assert_eq!(pj["structuredContent"]["pro_required"]["url"], url);
     let pj: Value = serde_json::from_str(&text(&pj)).unwrap();
     assert_eq!(pj["call_sites"], 3);
+    assert_eq!(pj["pro_required"]["url"], url);
     // Preview needs the same target files as the report; without them the answer is the plain Pro one.
     let r2 = call(&a, "docs", json!({"query": "x", "package": "nope", "upgrade_to": "2.0.0", "root": root}));
     assert!(

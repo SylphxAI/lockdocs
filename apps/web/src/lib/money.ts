@@ -12,7 +12,7 @@ import { signalRequestPrivacy } from "./signal-privacy";
 import { canonicalOrigin } from "./indexing";
 import { measurementId, signalConfig } from "./analytics-config";
 import { signalCheckoutStarted } from "./signal-server";
-import { knownCheckoutSurface, pricingCheckoutSurface, proPrice, type CheckoutSurface } from "./analytics-events";
+import { knownCheckoutSurface, previewSurface, pricingCheckoutSurface, proPrice, type CheckoutSurface } from "./analytics-events";
 import { pricingPath, signInHref } from "./auth-entry";
 import { currencyCodePattern, liveCheckoutSessionId } from "./google-ads";
 import { checkoutIntent, checkoutIntentField, checkoutRetryCookie, mintCheckoutIntent, parseRetryCookie, retryCookieMaxAge, serializeRetryCookie } from "./checkout-intent";
@@ -152,6 +152,7 @@ export async function checkout(request: Request) {
   const backToPricing = new URL(pricingPath(currency, surface, locale), cfg.origin);
   const idempotency = intent ? { "idempotency-key": checkoutKey(cfg.price.key, session.id, currency, locale === "en" ? surface : locale + ":" + surface, intent) } : undefined;
   const analyticsAllowed = resolveEffectiveConsent(privacy, request.headers).analytics_storage === "granted";
+  const attributedSurface = !analyticsAllowed && previewSurface(surface) ? pricingCheckoutSurface : surface;
   const pinnedLiveOps = resolveCheckoutLiveOps(request, privacy, currency, shown);
   try {
     const response = await providerFetch(resource(cfg, "checkout_sessions", false), {
@@ -161,11 +162,11 @@ export async function checkout(request: Request) {
         subject: { end_user: session.id },
         line_items: [{ price: cfg.price.key, quantity: 1 }],
         currency_code: currency,
-        metadata: { entry_surface: surface, ...liveOpsMetadata(
+        metadata: { entry_surface: attributedSurface, ...liveOpsMetadata(
           { servedLiveOps: pinnedLiveOps },
           analyticsAllowed) },
         success_url: new URL("/dashboard?billing=return&session_id={CHECKOUT_SESSION_ID}" + (!explicitLocale || (locale === "en" && currency === "USD") ? "" : "&lang=" + locale + "&currency=" + currency), cfg.origin).href,
-        cancel_url: backToPricing.href,
+        cancel_url: new URL(pricingPath(currency, attributedSurface, locale), cfg.origin).href,
         consent_collection: { terms_required: true, terms_text: cfg.termsText, terms_version: cfg.termsVersion },
       }),
     });
@@ -179,7 +180,7 @@ export async function checkout(request: Request) {
           // Money normally returns a resource name; also accept an explicit ID if no name is supplied.
           const bindingId = body.name == null && typeof body.checkout_session_id === "string" ? body.checkout_session_id : id;
           if (lmIsParentSegment(bindingId, 1, 128)) {
-            void signalCheckoutStarted(bindingId, currency, privacy, request.headers, surface).catch(() => console.warn("Checkout started signal unavailable"));
+            void signalCheckoutStarted(bindingId, currency, privacy, request.headers, attributedSurface).catch(() => console.warn("Checkout started signal unavailable"));
             void bindCheckoutAttribution({ checkoutSessionId: bindingId }, {
               apiKey: cfg.key, baseUrl: cfg.base, headers: request.headers, privacy, attribution,
               gaMeasurementId: ga ?? undefined, pageLocation: new URL("/pricing", canonicalOrigin),
